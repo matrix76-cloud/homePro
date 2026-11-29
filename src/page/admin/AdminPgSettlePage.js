@@ -12,6 +12,13 @@
  *  환불: 카드로 낸 뒤 오더가 취소되거나 대기로 돌아가면 앱이 요청에 refundNeeded 를 적는다(OrderService.flagReferralPgRefund).
  *    그런 건은 정산하지 않고, 토스 상점관리자에서 결제를 취소한 뒤 [환불 완료 처리]를 누른다 → settleStatus "refunded".
  *  스타일은 PG 결제 내역(AdminPaymentsPage)과 같은 결 — 뱃지 · 좌측 바 · stat 카드 금지.
+ *
+ *  ★대표 리뷰 2026-11-28
+ *   · 사업자도구 결제링크(작업대금)도 같은 길이다 — PG 결제·정산 수수료 3.5%(VAT 포함)를 뺀 금액을 사업자 정산계좌로.
+ *     수수료 값은 결제 승인 때 서버가 요청 문서에 적는다(config/pgFee.js). 그 전에 결제된 작업대금 링크는 값이 없어 수수료 없이 본다.
+ *   · 결제 뒤 사업자가 [결제 취소 요청]을 누른 결제링크도 '환불 필요'로 뜬다(PgPaymentService.requestPgRefund).
+ *   · 탭 [월별 수수료 집계] — 공제한 수수료는 홈프로 명의 세금계산서 발행 대상이라, 달마다 회원별 합계(공급가 · 부가세)를 낸다.
+ *     전자세금계산서 자동 발행 연동은 아직 없다. 회원의 사업자등록번호도 아직 회원 정보에 없다(사업자등록증 사진만 있다).
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, getDocs, getDoc, doc, updateDoc, addDoc, serverTimestamp } from "firebase/firestore";
@@ -20,10 +27,11 @@ import {
   Page, PageHead, PageTitle, PageDesc, HeadRight, SmallBtn, FilterRow, FilterLabel, Select, Input, Count,
   SummaryTable, TableWrap, Table, Th, Td, Tr, Empty, Loading, Status, Mono,
 } from "../insurance-admin/insAdminUi";
-import { referralPgSettle } from "../../config/referralReceive";
+import styled from "styled-components";
+import { PG_FEE_NAME, PG_FEE_LABEL, pgMoneyOf } from "../../config/pgFee";
 
 const PG_COL = "pg_payment_requests";
-const KIND_LABEL = { referral: "소개수수료", work: "작업대금" };
+const KIND_LABEL = { referral: "소개수수료", work: "작업대금(결제링크)" };
 const toDate = (v) => (v?.toDate ? v.toDate() : v ? new Date(v) : null);
 const pad = (n) => String(n).padStart(2, "0");
 const fmt = (d) => (d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}` : "");
@@ -34,15 +42,10 @@ const needsRefund = (r) => r.refundNeeded === true && !isRefunded(r);
 /** 아직 운영자가 할 일이 남았나 — 정산 대기이거나 환불 필요 */
 const isOpen = (r) => !isRefunded(r) && (needsRefund(r) || !isSettled(r));
 
-/** 결제 금액 · 결제수수료 · 정산 금액 — 소개수수료는 문서에 적힌 값, 없으면 3.5%로 계산. 그 밖(작업대금)은 수수료 규칙이 없어 그대로 */
-const moneyOf = (r) => {
-  const amount = Number(r.amount) || 0;
-  if (r.referralOrder === true || r.kind === "referral") {
-    if (r.settleAmount != null && r.feeAmount != null) return { amount, fee: Number(r.feeAmount) || 0, settle: Number(r.settleAmount) || 0 };
-    return referralPgSettle(amount);
-  }
-  return { amount, fee: null, settle: amount };
-};
+/** 결제 금액 · PG 결제·정산 수수료 · 정산 금액 — 문서에 적힌 값(서버가 결제 승인 때 적는다), 없으면 소개수수료는 3.5%로 계산.
+ *  수수료 규칙이 생기기 전에 결제된 작업대금 링크는 값이 없어 수수료 없이(fee null) 본다 */
+const moneyOf = (r) => pgMoneyOf(r, { legacyNoFee: true });
+const ymOf = (d) => (d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}` : "");
 
 const adminName = () => {
   try { const s = JSON.parse(localStorage.getItem("adminSession") || "null"); return s?.name || s?.id || s?.email || "운영자"; }
@@ -55,6 +58,9 @@ export default function AdminPgSettlePage() {
   const [state, setState] = useState("pending");
   const [q, setQ] = useState("");
   const [busyId, setBusyId] = useState(null);
+  const [tab, setTab] = useState("settle");
+  const [month, setMonth] = useState(ymOf(new Date()));
+  const [names, setNames] = useState({});
 
   const load = async () => {
     try {
@@ -84,7 +90,7 @@ export default function AdminPgSettlePage() {
       if (kind !== "all" && (r.kind || "work") !== kind) return false;
       if (state === "pending" && !isOpen(r)) return false;
       if (state === "settled" && isOpen(r)) return false;
-      if (needle && !(`${r.sellerName || ""} ${r.customerName || ""} ${r.orderTitle || ""} ${r.memo || ""} ${r._toUid || ""} ${r.orderId || ""} ${r._account?.holder || ""}`.toLowerCase().includes(needle))) return false;
+      if (needle && !(`${r.sellerName || ""} ${r.customerName || ""} ${r.orderTitle || ""} ${r.itemName || ""} ${r.memo || ""} ${r._toUid || ""} ${r.orderId || ""} ${r._account?.holder || ""}`.toLowerCase().includes(needle))) return false;
       return true;
     });
   }, [rows, kind, state, q]);
@@ -105,11 +111,24 @@ export default function AdminPgSettlePage() {
         refundDoneBy: adminName(),
         updatedAt: serverTimestamp(),
       });
-      if (r.payerUid) {
+      const isReferral = r.referralOrder === true || r.kind === "referral";
+      if (isReferral && r.payerUid) {
         await addDoc(collection(db, "notifications"), {
           targetUids: [r.payerUid],
           title: "소개수수료 결제 취소",
           body: `카드로 결제한 소개수수료 ${won(r.amount)}의 결제를 취소했습니다. 카드사에 따라 반영까지 며칠 걸릴 수 있습니다.`,
+          type: "pg_refunded",
+          data: { orderId: r.orderId || null, requestId: r.id },
+          read: false, sent: false,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+      // 결제링크(작업대금) — 링크를 보낸 사업자에게 알린다. 결제한 고객은 회원이 아닐 수 있어 카드사 취소 문자로 안다
+      if (!isReferral && r.uid) {
+        await addDoc(collection(db, "notifications"), {
+          targetUids: [r.uid],
+          title: "결제 취소 완료",
+          body: `${r.customerName || "고객"}님이 결제한 ${won(r.amount)}의 카드 결제를 취소했습니다. 이 건은 정산되지 않습니다.`,
           type: "pg_refunded",
           data: { orderId: r.orderId || null, requestId: r.id },
           read: false, sent: false,
@@ -141,7 +160,7 @@ export default function AdminPgSettlePage() {
         await addDoc(collection(db, "notifications"), {
           targetUids: [r._toUid],
           title: `${KIND_LABEL[r.kind] || "결제 대금"} 정산 입금`,
-          body: `${won(m.settle)}을 정산계좌로 입금했습니다.${m.fee != null ? ` (결제 ${won(m.amount)} − 결제수수료 ${won(m.fee)})` : ""}`,
+          body: `${won(m.settle)}을 정산계좌로 입금했습니다.${m.fee != null ? ` (결제 ${won(m.amount)} − ${PG_FEE_NAME} ${won(m.fee)})` : ""}`,
           type: "pg_settled",
           data: { orderId: r.orderId || null, requestId: r.id },
           read: false, sent: false,
@@ -154,11 +173,11 @@ export default function AdminPgSettlePage() {
   };
 
   const downloadCsv = () => {
-    const head = ["결제 일시", "종류", "오더", "낸 사람", "받는 사람", "받는 사람 uid", "결제 금액", "결제수수료", "정산 금액", "은행", "계좌번호", "예금주", "정산 상태", "정산 처리 일시"];
+    const head = ["결제 일시", "종류", "오더 · 결제 항목", "낸 사람", "받는 사람", "받는 사람 uid", "결제 금액", PG_FEE_NAME, "정산 금액", "은행", "계좌번호", "예금주", "정산 상태", "정산 처리 일시"];
     const lines = filtered.map((r) => {
       const m = moneyOf(r);
       return [
-        fmt(toDate(r.paidAt)), KIND_LABEL[r.kind] || r.kind || "", r.orderTitle || r.memo || "", r.customerName || "", r.sellerName || "", r._toUid || "",
+        fmt(toDate(r.paidAt)), KIND_LABEL[r.kind] || r.kind || "", r.itemName || r.orderTitle || r.memo || "", r.customerName || "", r.sellerName || "", r._toUid || "",
         m.amount, m.fee == null ? "" : m.fee, m.settle, r._account?.bank || "", r._account?.number || "", r._account?.holder || "",
         isRefunded(r) ? "환불 완료" : needsRefund(r) ? `환불 필요(${r.refundReason || ""})` : isSettled(r) ? "정산 완료" : "정산 대기", fmt(toDate(r.distribution?.doneAt)),
       ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
@@ -167,15 +186,138 @@ export default function AdminPgSettlePage() {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "pg결제정산.csv"; a.click(); URL.revokeObjectURL(a.href);
   };
 
+  /* ── 월별 수수료 집계 (세금계산서 발행용) — 그 달에 결제됐고 환불되지 않은 건을 받는 회원별로 묶는다 ── */
+  const months = useMemo(() => {
+    const set = new Set([ymOf(new Date())]);
+    (rows || []).forEach((r) => { const k = ymOf(toDate(r.paidAt)); if (k) set.add(k); });
+    return [...set].sort().reverse();
+  }, [rows]);
+  const monthly = useMemo(() => {
+    const map = new Map();
+    (rows || []).forEach((r) => {
+      if (isRefunded(r) || needsRefund(r)) return;
+      if (ymOf(toDate(r.paidAt)) !== month) return;
+      const m = moneyOf(r);
+      if (m.fee == null) return;
+      const key = r._toUid || "(받는 사람 없음)";
+      const cur = map.get(key) || { uid: key, name: r.sellerName || "", count: 0, amount: 0, fee: 0, settle: 0 };
+      cur.count += 1; cur.amount += m.amount; cur.fee += m.fee; cur.settle += m.settle;
+      if (!cur.name && r.sellerName) cur.name = r.sellerName;
+      map.set(key, cur);
+    });
+    // 세금계산서는 회원별 합계로 한 장 — 공급가 · 부가세도 합계에서 나눈다
+    return [...map.values()].map((x) => { const supply = Math.round(x.fee / 1.1); return { ...x, supply, vat: x.fee - supply }; })
+      .sort((a, b) => b.fee - a.fee);
+  }, [rows, month]);
+  const monthlySum = monthly.reduce((a, x) => ({ count: a.count + x.count, amount: a.amount + x.amount, fee: a.fee + x.fee, supply: a.supply + x.supply, vat: a.vat + x.vat, settle: a.settle + x.settle }), { count: 0, amount: 0, fee: 0, supply: 0, vat: 0, settle: 0 });
+
+  // 집계에 나온 회원의 상호 · 이름 · 연락처 (세금계산서 받는 쪽 확인용)
+  useEffect(() => {
+    const need = monthly.map((x) => x.uid).filter((u) => u && !u.startsWith("(") && !names[u]);
+    if (!need.length) return;
+    let alive = true;
+    Promise.all(need.map(async (u) => {
+      try { const d = await getDoc(doc(db, "users", u)); const v = d.exists() ? d.data() : {}; return [u, { company: v.companyName || v.bizName || "", name: v.name || v.nickname || "", phone: v.phone || v.phoneNumber || "" }]; }
+      catch (e) { return [u, { company: "", name: "", phone: "" }]; }
+    })).then((list) => { if (alive) setNames((prev) => ({ ...prev, ...Object.fromEntries(list) })); });
+    return () => { alive = false; };
+    // eslint-disable-next-line
+  }, [monthly]);
+
+  const downloadMonthlyCsv = () => {
+    const head = ["귀속 월", "회원(상호)", "이름", "연락처", "회원 uid", "결제 건수", "결제 합계", `${PG_FEE_NAME} 합계(VAT 포함)`, "공급가액", "부가세", "정산 합계"];
+    const lines = monthly.map((x) => {
+      const n = names[x.uid] || {};
+      return [month, n.company || x.name || "", n.name || "", n.phone || "", x.uid, x.count, x.amount, x.fee, x.supply, x.vat, x.settle]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
+    });
+    const blob = new Blob(["\ufeff" + [head.join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `pg수수료집계_${month}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  };
+
+  const tabBar = (
+    <TabBar>
+      <TabItem type="button" $on={tab === "settle"} onClick={() => setTab("settle")}>정산 처리</TabItem>
+      <TabItem type="button" $on={tab === "monthly"} onClick={() => setTab("monthly")}>월별 수수료 집계</TabItem>
+    </TabBar>
+  );
+
+  if (tab === "monthly") {
+    return (
+      <Page>
+        <PageHead>
+          <div>
+            <PageTitle>PG 결제 정산</PageTitle>
+            <PageDesc>정산에서 공제한 {PG_FEE_LABEL}의 달별 · 회원별 합계입니다. 홈프로 명의 세금계산서 발행에 쓰는 표입니다(익월 10일까지 발행). 환불된 결제는 빠집니다.</PageDesc>
+          </div>
+          <HeadRight><SmallBtn type="button" onClick={downloadMonthlyCsv} disabled={!monthly.length}>CSV 다운로드</SmallBtn></HeadRight>
+        </PageHead>
+        {tabBar}
+        <FilterRow>
+          <FilterLabel>귀속 월</FilterLabel>
+          <Select value={month} onChange={(e) => setMonth(e.target.value)}>
+            {months.map((m) => <option key={m} value={m}>{m.replace("-", "년 ")}월</option>)}
+          </Select>
+          <Count>{monthly.length}명 · {monthlySum.count}건</Count>
+        </FilterRow>
+        <SummaryTable>
+          <tbody>
+            <tr>
+              <th>결제 합계</th><td>{won(monthlySum.amount)}</td>
+              <th>수수료 합계 (VAT 포함)</th><td>{won(monthlySum.fee)}</td>
+              <th>공급가액 · 부가세</th><td>{won(monthlySum.supply)} · {won(monthlySum.vat)}</td>
+            </tr>
+          </tbody>
+        </SummaryTable>
+        <div style={{ minHeight: 420 }}>
+          {rows === null ? <Loading>불러오는 중...</Loading> : monthly.length === 0 ? <Empty>이 달에 수수료가 공제된 결제가 없습니다.</Empty> : (
+            <TableWrap>
+              <Table $minW="1080px">
+                <thead>
+                  <tr>
+                    <Th>번호</Th><Th>회원(상호)</Th><Th>이름 · 연락처</Th>
+                    <Th style={{ textAlign: "right" }}>결제 건수</Th><Th style={{ textAlign: "right" }}>결제 합계</Th>
+                    <Th style={{ textAlign: "right" }}>수수료 합계</Th><Th style={{ textAlign: "right" }}>공급가액</Th><Th style={{ textAlign: "right" }}>부가세</Th>
+                    <Th style={{ textAlign: "right" }}>정산 합계</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {monthly.map((x, i) => {
+                    const n = names[x.uid] || {};
+                    const num = { textAlign: "right", fontVariantNumeric: "tabular-nums" };
+                    return (
+                      <Tr key={x.uid}>
+                        <Td>{i + 1}</Td>
+                        <Td>{n.company || x.name || ""}<div><Mono>{x.uid}</Mono></div></Td>
+                        <Td>{n.name || ""}{n.phone ? <div>{n.phone}</div> : null}</Td>
+                        <Td style={num}>{x.count}건</Td>
+                        <Td style={num}>{won(x.amount)}</Td>
+                        <Td style={{ ...num, fontWeight: 600 }}>{won(x.fee)}</Td>
+                        <Td style={num}>{won(x.supply)}</Td>
+                        <Td style={num}>{won(x.vat)}</Td>
+                        <Td style={num}>{won(x.settle)}</Td>
+                      </Tr>
+                    );
+                  })}
+                </tbody>
+              </Table>
+            </TableWrap>
+          )}
+        </div>
+      </Page>
+    );
+  }
+
   return (
     <Page>
       <PageHead>
         <div>
           <PageTitle>PG 결제 정산</PageTitle>
-          <PageDesc>카드로 결제된 소개수수료입니다. 결제수수료 3.5%(VAT 포함)를 뺀 정산 금액을 받는 사람 정산계좌로 보낸 뒤 [정산 완료 처리]를 눌러 주세요. 결제 뒤 오더가 취소된 건은 '환불 필요'로 뜹니다 — 토스 상점관리자에서 결제를 취소한 뒤 [환불 완료 처리]를 누릅니다.</PageDesc>
+          <PageDesc>카드로 결제된 소개수수료와 사업자도구 결제링크(작업대금)입니다. {PG_FEE_LABEL}를 뺀 정산 금액을 받는 사람 정산계좌로 보낸 뒤 [정산 완료 처리]를 눌러 주세요. 결제 뒤 오더가 취소됐거나 사업자가 결제 취소를 요청한 건은 '환불 필요'로 뜹니다 — 토스 상점관리자에서 결제를 취소한 뒤 [환불 완료 처리]를 누릅니다.</PageDesc>
         </div>
         <HeadRight><SmallBtn type="button" onClick={downloadCsv} disabled={!filtered.length}>CSV 다운로드</SmallBtn></HeadRight>
       </PageHead>
+      {tabBar}
 
       <FilterRow>
         <FilterLabel>정산 상태</FilterLabel>
@@ -188,9 +330,9 @@ export default function AdminPgSettlePage() {
         <Select value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="all">전체</option>
           <option value="referral">소개수수료</option>
-          <option value="work">작업대금</option>
+          <option value="work">작업대금(결제링크)</option>
         </Select>
-        <Input placeholder="받는 사람 · 낸 사람 · 오더 · 예금주" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 260 }} />
+        <Input placeholder="받는 사람 · 낸 사람 · 오더 · 결제 항목 · 예금주" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 260 }} />
         <Count>{filtered.length}건</Count>
       </FilterRow>
 
@@ -209,8 +351,8 @@ export default function AdminPgSettlePage() {
           <Table $minW="1280px">
             <thead>
               <tr>
-                <Th>결제 일시</Th><Th>종류</Th><Th>오더</Th><Th>낸 사람</Th><Th>받는 사람</Th>
-                <Th style={{ textAlign: "right" }}>결제 금액</Th><Th style={{ textAlign: "right" }}>결제수수료</Th><Th style={{ textAlign: "right" }}>정산 금액</Th>
+                <Th>결제 일시</Th><Th>종류</Th><Th>오더 · 결제 항목</Th><Th>낸 사람</Th><Th>받는 사람</Th>
+                <Th style={{ textAlign: "right" }}>결제 금액</Th><Th style={{ textAlign: "right" }}>결제·정산 수수료</Th><Th style={{ textAlign: "right" }}>정산 금액</Th>
                 <Th>정산 계좌</Th><Th>정산 상태</Th><Th>처리</Th>
               </tr>
             </thead>
@@ -226,8 +368,9 @@ export default function AdminPgSettlePage() {
                     <Td>{KIND_LABEL[r.kind] || r.kind || ""}</Td>
                     <Td style={{ whiteSpace: "normal", minWidth: 180 }}>
                       {r.orderId
-                        ? <a href={`/order/detail/${r.orderId}`} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>{r.orderTitle || r.memo || r.orderId}</a>
-                        : (r.orderTitle || r.memo || "")}
+                        ? <a href={`/order/detail/${r.orderId}`} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>{r.orderTitle || r.itemName || r.memo || r.orderId}</a>
+                        : (r.itemName || r.orderTitle || r.memo || "")}
+                      {r.orderId && r.itemName && r.itemName !== r.orderTitle ? <div>{r.itemName}</div> : null}
                     </Td>
                     <Td>{r.customerName || ""}</Td>
                     <Td>{r.sellerName || ""}<div><Mono>{r._toUid}</Mono></div></Td>
@@ -267,3 +410,11 @@ export default function AdminPgSettlePage() {
     </Page>
   );
 }
+
+/* 탭바 — 한 박스로 묶고 탭 사이에만 세로선, 열린 탭은 연회색 면 + 굵은 글씨 (형 기준 탭바) */
+const TabBar = styled.div`display: inline-flex; align-self: flex-start; border: 1px solid #d9dee5; background: #fff;`;
+const TabItem = styled.button`
+  height: 44px; padding: 0 26px; border: none; font-family: inherit; font-size: 15px; cursor: pointer; color: #14181F;
+  background: ${(p) => (p.$on ? "#e9ecf1" : "#fff")}; font-weight: ${(p) => (p.$on ? 700 : 400)};
+  & + & { border-left: 1px solid #d9dee5; }
+`;

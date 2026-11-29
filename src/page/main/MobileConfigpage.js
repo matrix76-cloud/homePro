@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import styled from "styled-components";
 import { useAtom } from "jotai";
-import { IoPersonCircleOutline, IoCameraOutline, IoClose, IoChevronForward, IoAddOutline, IoDocumentTextOutline, IoSendOutline, IoStarOutline, IoChatbubbleOutline, IoWalletOutline, IoCashOutline, IoPersonOutline, IoBriefcaseOutline, IoRibbonOutline, IoCardOutline } from "react-icons/io5";
+import { IoPersonCircleOutline, IoCameraOutline, IoClose, IoChevronForward, IoAddOutline, IoDocumentTextOutline, IoSendOutline, IoStarOutline, IoChatbubbleOutline, IoWalletOutline, IoCashOutline, IoPersonOutline, IoBriefcaseOutline, IoRibbonOutline, IoCardOutline, IoLinkOutline } from "react-icons/io5";
 import { UserContext } from "../../context/User";
 import { withdrawUser } from "../../service/AuthService";
 import { toast } from "react-toastify";
@@ -1455,7 +1455,8 @@ const MobileConfigpage = () => {
       {
         title: "홈프로 활동",
         items: [
-          // 사업자도구 · PG결제 메뉴는 뺐다 (형 지시 2026-10-13: 오더 시공대금 링크와 헷갈림). 화면(/mypage/pg)은 남겨 둠
+          // 사업자도구 · 결제링크 보내기 / 조회 (대표 리뷰 11/28 — 10/13에 뺐던 PG결제 메뉴를 새 화면으로 다시 연다. 오더 시공대금 링크는 11/27에 없앴다)
+          isBiz && { t: "결제링크 보내기 / 조회", d: "고객에게 결제링크를 보내고 결제 여부를 확인합니다", to: "/mypage/pg" },
           isBiz && { t: "구독 관리", d: subLine, dColor: tier === "tier0" ? "#15803d" : null, to: "/subscription" },
           { t: "기술전수 수강생모집", d: "교육 공고를 등록하고 수강생을 모집하세요", to: "/education-market?seg=training&only=1" },
           { t: "거래장터", d: "자재 · 장비 · 소모품", to: "/education-market?seg=supplies&only=1" },
@@ -1639,6 +1640,14 @@ const MobileConfigpage = () => {
           <MyRowValue>이번달 0원</MyRowValue>
           <IoChevronForward size={18} color={THEME.text} />
         </MyRow>
+        {/* 사업자도구 · 결제링크 보내기 / 조회 (대표 리뷰 11/28). 아이폰 앱에서는 화면이 열리는 구독(0차수) 계정에만 보인다 */}
+        {userData?.userType !== "customer" && (!isIosApp() || getAccessTier(userData) === "tier0") && (
+        <MyRow type="button" onClick={() => navigate("/mypage/pg")}>
+          <IoLinkOutline size={24} color={THEME.text} />
+          <MyRowText><strong>결제링크 보내기 / 조회</strong><span>고객에게 결제링크를 보내고 결제 여부 확인</span></MyRowText>
+          <IoChevronForward size={18} color={THEME.text} />
+        </MyRow>
+        )}
         {/* 구독 관리 — 아이폰 앱에서는 결제가 걸린 메뉴를 숨긴다 (형 지시 2026-10-01) */}
         {userData?.userType !== "customer" && !isIosApp() && (
         <MyRow type="button" onClick={() => navigate("/subscription")}>

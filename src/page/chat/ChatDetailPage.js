@@ -1064,8 +1064,15 @@ const ChatDetailPage = () => {
               <React.Fragment key={msg.id}>
                 {showDate && <DateDivider><DateLabel>{formatDateDivider(msg.createdAt)}</DateLabel></DateDivider>}
                 <SystemMsgWrap>
-                  <SystemMsgText>{msg.text}</SystemMsgText>
+                  {/* 결제링크 안내는 첫 줄만 — 둘째 줄의 주소는 아래 버튼이 대신한다 */}
+                  <SystemMsgText>{msg.type === "paylink" ? String(msg.text || "").split("\n")[0] : msg.text}</SystemMsgText>
                 </SystemMsgWrap>
+                {/* 결제링크 안내 (사업자도구 '결제링크 보내기', 대표 리뷰 11/28) — 글 안의 /pg/<번호> 로 결제 화면을 여는 버튼 */}
+                {msg.type === "paylink" && /\/pg\/([A-Za-z0-9_-]+)/.test(msg.text || "") && (
+                  <SystemMsgWrap style={{ marginTop: -2 }}>
+                    <PayLinkOpenBtn type="button" onClick={() => navigate(`/pg/${(msg.text.match(/\/pg\/([A-Za-z0-9_-]+)/) || [])[1]}`)}>결제 화면 열기</PayLinkOpenBtn>
+                  </SystemMsgWrap>
+                )}
               </React.Fragment>
             );
           }
@@ -3028,6 +3035,11 @@ const SystemMsgWrap = styled.div`
   display: flex;
   justify-content: center;
   margin: 8px 0;
+`;
+
+const PayLinkOpenBtn = styled.button`
+  min-height: 44px; padding: 0 22px; border: 1px solid ${THEME.primary}; border-radius: 10px; background: #fff;
+  color: ${THEME.primary}; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer;
 `;
 
 const SystemMsgText = styled.div`

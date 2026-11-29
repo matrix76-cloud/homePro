@@ -662,6 +662,7 @@ exports.tossBillingCancel = tossPayFns.tossBillingCancel;
 const payLinkFns = require("./payLink");
 exports.payLinkPrepare = payLinkFns.payLinkPrepare;
 exports.payLinkConfirm = payLinkFns.payLinkConfirm;
+exports.payLinkSend = payLinkFns.payLinkSend; // 사업자도구 결제링크 문자 발송 (대표 리뷰 11/28)
 
 const insuranceFns = require("./insurance");
 exports.insuranceMonthlyCharge = insuranceFns.insuranceMonthlyCharge;

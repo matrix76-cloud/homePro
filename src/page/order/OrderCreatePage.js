@@ -24,6 +24,7 @@ import { CATEGORY_ICONS } from "../../utility/CategoryIcons";
 import usePcWide from "../../hooks/usePcWide";
 import { pcOnly, PC } from "../../pc/pcKit";
 import { REFERRAL_RECEIVE_OPTIONS, referralReceiveLabel } from "../../config/referralReceive";
+import { PG_FEE_NOTICE } from "../../config/pgFee";
 import { RECRUIT_MAX_NEED, buildRecruitSlots, createRecruitOrders } from "../../service/RecruitService";
 
 /* 예약날짜는 오늘부터 1개월 안쪽만 — PG 신청서의 서비스 제공 기간(1개월)에 맞춤 (PG사 보완 요청 2026-10-14) */
@@ -2675,6 +2676,8 @@ export const OrderCreateContent = ({ backRef } = {}) => {
                 {REFERRAL_RECEIVE_OPTIONS.some((o) => o.value === referralReceive) && (
                   <ReceiveDesc>{REFERRAL_RECEIVE_OPTIONS.find((o) => o.value === referralReceive).desc}</ReceiveDesc>
                 )}
+                {/* PG 로 받을 수 있는 수단을 골랐으면 수수료 고지 문구 (대표 리뷰 11/28 '오더 등록 화면 고지 문구') */}
+                {(referralReceive === "pg" || referralReceive === "any") && <ReceiveDesc>{PG_FEE_NOTICE}</ReceiveDesc>}
                 {(referralReceive === "pg" || referralReceive === "any") && myAccount === null && (
                   <ReceiveDesc style={{ fontWeight: 600 }}>
                     PG안전결제로 받으려면 정산계좌가 필요합니다. 접수한 뒤 비즈프로필에서 정산계좌를 등록해 주세요.

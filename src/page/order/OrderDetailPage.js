@@ -1,6 +1,6 @@
 /* eslint-disable */
 import React, { useState, useEffect, useCallback, useContext } from "react";
-import { insuranceHidden } from "../../config/featureFlags";
+import { insuranceHidden, ORDER_DETAIL_INSURANCE_ROW } from "../../config/featureFlags";
 import { fetchRecruitSiblings, recruitLine } from "../../service/RecruitService";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import styled, { keyframes } from "styled-components";
@@ -16,6 +16,7 @@ import {
 } from "../../service/PayFlowService";
 import { PG_MAX_AMOUNT, createReferralPayRequest } from "../../service/PgPaymentService";
 import { referralReceiveOf, referralReceiveLabel, referralAllowsPg, referralAllowsTransfer, referralPgSettle, REFERRAL_PG_FEE_RATE } from "../../config/referralReceive";
+import { PG_FEE_LABEL, pgSettle, pgSettleLines } from "../../config/pgFee";
 import { acquireLock, releaseLock, subscribeLock, isLockValid, lockRemainSec, validCompareLocks, COMPARE_MAX } from "../../service/OrderLockService";
 import { isInsuranceRequired, getOrderInsuranceState, needsInsuranceDecision, autoApplyPolicy, skipOrderInsurance, resetOrderInsurance, INSURANCE_TYPE_LABEL } from "../../service/OrderInsuranceService";
 import { useAuth } from "../../context/AuthContext";
@@ -1266,11 +1267,21 @@ const OrderDetailPage = () => {
               <PayNote>{isMatchedPro ? "견적서를 전송해 금액이 정해지면 소개수수료가 계산되고 보내는 버튼이 생깁니다. 현장 체크인도 그 뒤에 할 수 있습니다." : "홈프로가 견적서를 전송해 금액이 정해지면 소개수수료가 계산됩니다."}</PayNote>
             ) : order.referralPay?.status === "confirmed" ? (
               order.referralPay.method === "pg" ? (
-                /* 카드로 결제된 소개수수료 — 접수자에게는 결제수수료를 뺀 정산 예정 금액까지 (대표 리뷰 11/27) */
-                <PayNote $done>
-                  소개수수료 {Number(order.referralPay.amount || referralFeeInfo.amount).toLocaleString()}원 · 카드 결제 완료
-                  {isOwner ? ` (정산 예정 ${referralPgSettle(order.referralPay.amount || referralFeeInfo.amount).settle.toLocaleString()}원 · 결제수수료 ${REFERRAL_PG_FEE_RATE}% 공제)` : ""}
-                </PayNote>
+                /* 카드로 결제된 소개수수료 — 접수자에게는 정산 내역 네 줄까지 (대표 리뷰 11/27 · 표기 기준 11/28) */
+                <>
+                  <PayNote $done>소개수수료 {Number(order.referralPay.amount || referralFeeInfo.amount).toLocaleString()}원 · 카드 결제 완료</PayNote>
+                  {isOwner && pgSettleLines(
+                    order.referralPay.settleAmount != null && order.referralPay.feeAmount != null
+                      ? { amount: Number(order.referralPay.amount) || 0, fee: Number(order.referralPay.feeAmount) || 0, settle: Number(order.referralPay.settleAmount) || 0, rate: Number(order.referralPay.feeRate) || REFERRAL_PG_FEE_RATE }
+                      : pgSettle(order.referralPay.amount || referralFeeInfo.amount)
+                  ).map((l) => (
+                    <ConditionRow key={l.k}>
+                      <ConditionLabel style={{ flex: "1 1 auto", width: "auto" }}>{l.k}</ConditionLabel>
+                      <ConditionValue style={l.strong ? { fontWeight: 700 } : undefined}>{l.v}</ConditionValue>
+                    </ConditionRow>
+                  ))}
+                  {isOwner && <PayNote>공제된 수수료는 홈프로 세금계산서 발행 대상입니다. 정산 입금액은 등록된 정산계좌로 입금됩니다.</PayNote>}
+                </>
               ) : (
                 <PayNote $done>소개수수료 {Number(order.referralPay.amount || referralFeeInfo.amount).toLocaleString()}원 · 입금 확인 완료</PayNote>
               )
@@ -1339,7 +1350,7 @@ const OrderDetailPage = () => {
               <>
                 <ConditionRow><ConditionLabel>받을 금액</ConditionLabel><ConditionValue>{referralFeeInfo.amount.toLocaleString()}원</ConditionValue></ConditionRow>
                 {referralAllowsPg(order) && (
-                  <PayNote>카드로 결제되면 결제수수료 {REFERRAL_PG_FEE_RATE}%(VAT 포함)를 뺀 {referralPgSettle(referralFeeInfo.amount).settle.toLocaleString()}원이 정산계좌로 입금됩니다.</PayNote>
+                  <PayNote>카드로 결제되면 {PG_FEE_LABEL}를 뺀 {referralPgSettle(referralFeeInfo.amount).settle.toLocaleString()}원이 정산계좌로 입금됩니다. 공제 수수료에 대해서는 매월 전자세금계산서가 발행됩니다.</PayNote>
                 )}
                 {payAccount === null ? (
                   <PayNote $warn>정산계좌를 등록하세요. {referralPgOnly ? "카드로 결제된 소개수수료를 이 계좌로 정산해 드립니다." : "등록된 계좌로 홈프로가 소개수수료를 입금해 드립니다."} <button type="button" onClick={() => navigate("/biz-profile")} style={{ background: "none", border: "none", padding: 0, color: THEME.button, fontSize: "inherit", fontFamily: "inherit", textDecoration: "underline" }}>비즈프로필에서 정산계좌 등록</button></PayNote>
@@ -1426,7 +1437,8 @@ const OrderDetailPage = () => {
                 <ConditionValue>{recruitLine(order, recruitSiblings)}{order.recruit.skill ? ` · 이 오더는 ${order.recruit.skill} 한 자리` : ""}</ConditionValue>
               </ConditionRow>
             )}
-            {!insuranceHidden(userData) && order.b2bPriceType !== "info" && !order.selfOrder && (
+            {/* 이 줄만 감춘다 (대표 리뷰 11/28 "오더상세 목록에서만 삭제") — featureFlags.ORDER_DETAIL_INSURANCE_ROW */}
+            {ORDER_DETAIL_INSURANCE_ROW && !insuranceHidden(userData) && order.b2bPriceType !== "info" && !order.selfOrder && (
               <ConditionRow>
                 <ConditionLabel>보험</ConditionLabel>
                 {/* '선택'은 접수자가 보험을 고른 것으로 읽힌다 — 안 골랐으면 미선택 (대표 9/21) */}

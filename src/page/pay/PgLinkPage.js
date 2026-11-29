@@ -8,12 +8,15 @@
  *  오더 소개수수료 카드 결제도 이 화면을 쓴다 (대표 리뷰 2026-11-27) — 요청 문서에 referralOrder:true 가 있으면
  *  글을 소개수수료에 맞게 바꾸고, 결제가 끝나면(또는 그만두려면) 오더 상세로 돌아가는 버튼을 둔다.
  *  이 경우 서버가 승인과 함께 그 오더의 소개수수료를 입금 확인 완료로 바꾼다.
+ *
+ *  사업자도구 '결제링크 보내기 / 조회' 개편 (대표 리뷰 2026-11-28) — 받는 분 안내 글 · 결제 항목명 · 취소·환불 안내 ·
+ *  유효기간 · 문의처(사업자 번호) · 결제 뒤 영수증 버튼. 유효기간이 지난 링크는 결제 버튼 대신 안내를 보여 준다(서버도 막는다).
  */
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import styled from "styled-components";
 import { THEME } from "../../config/homeproConfig";
-import { getPgRequest, PG_KIND } from "../../service/PgPaymentService";
+import { getPgRequest, PG_KIND, isPgExpired, pgLocalPhone } from "../../service/PgPaymentService";
 import { requestPayLinkPayment, confirmPayLinkPayment } from "../../service/payService";
 import { TOSS_LINK_CLIENT_KEY, TOSS_FAIL_REASON } from "../../utility/tossConfig";
 
@@ -78,32 +81,52 @@ const PgLinkPage = () => {
       ) : <Msg>사업자가 취소한 결제 요청입니다.</Msg>;
     }
     const done = r.status === "paid";
+    const expired = isPgExpired(r);
+    const expireAt = r.expiresAt?.toDate ? r.expiresAt.toDate() : null;
+    const tel = pgLocalPhone(r.sellerPhone);
+    const telText = tel.length === 11 ? `${tel.slice(0, 3)}-${tel.slice(3, 7)}-${tel.slice(7)}` : tel;
     return (
       <>
         <Seller>{isReferralOrder ? "소개수수료 결제" : (r.sellerName || "홈프로 사업자")}</Seller>
         <Sub>{isReferralOrder ? `${r.sellerName || "접수자"}님에게 보내는 소개수수료입니다` : "결제를 요청했습니다"}</Sub>
         <Box>
-          <Row><K>{isReferralOrder ? "결제 내용" : "청구 내용"}</K><V>{r.memo || r.orderTitle || PG_KIND[r.kind]?.label}</V></Row>
+          <Row><K>{isReferralOrder ? "결제 내용" : "결제 항목"}</K><V>{r.itemName || r.memo || r.orderTitle || PG_KIND[r.kind]?.label}</V></Row>
+          {!isReferralOrder && r.itemName && r.memo ? <Row><K>메모</K><V>{r.memo}</V></Row> : null}
           {isReferralOrder ? (
             <>
               <Row><K>받는 분</K><V>{r.sellerName || "접수자"}</V></Row>
               <Row><K>결제하는 분</K><V>{r.customerName}</V></Row>
             </>
           ) : (
-            <Row><K>받는 분</K><V>{r.customerName}</V></Row>
+            <Row><K>결제하실 분</K><V>{r.customerName}</V></Row>
           )}
           {r.workDate && <Row><K>작업 날짜</K><V>{r.workDate}</V></Row>}
+          {!isReferralOrder && !done && expireAt && <Row><K>유효기간</K><V>{expireAt.getMonth() + 1}월 {expireAt.getDate()}일까지</V></Row>}
+          {!isReferralOrder && telText && <Row><K>문의</K><V><a href={`tel:${tel}`} style={{ color: "inherit" }}>{r.sellerName || "담당 사업자"} {telText}</a></V></Row>}
           <Row $last><K>결제 금액</K><Amount>{Number(r.amount).toLocaleString()}원</Amount></Row>
         </Box>
+        {!isReferralOrder && r.refundNote && (
+          <Guide>
+            <GuideTitle>취소 · 환불 안내</GuideTitle>
+            <GuideText>{r.refundNote}</GuideText>
+          </Guide>
+        )}
         {done ? (
-          <DoneText>{isReferralOrder ? "결제가 완료되었습니다. 소개수수료 입금 확인까지 끝났습니다." : "결제가 완료되었습니다."}</DoneText>
+          <>
+            {r.settleStatus === "refunded"
+              ? <DoneText style={{ color: THEME.text }}>결제가 취소되었습니다. 카드사에 따라 반영까지 며칠 걸릴 수 있습니다.</DoneText>
+              : <DoneText>{isReferralOrder ? "결제가 완료되었습니다. 소개수수료 입금 확인까지 끝났습니다." : "결제가 완료되었습니다."}</DoneText>}
+            {r.receiptUrl && <BackBtn type="button" onClick={() => window.open(r.receiptUrl, "_blank")}>영수증(매출전표) 보기</BackBtn>}
+          </>
+        ) : expired ? (
+          <Msg style={{ padding: "28px 0 8px" }}>유효기간이 지난 결제 링크입니다. 보내신 분께 새 링크를 요청해 주세요.</Msg>
         ) : (
           <PayBtn type="button" onClick={pay} disabled={busy}>
             {busy ? "잠시만 기다려 주세요" : "카드로 결제하기"}
           </PayBtn>
         )}
         {notice && <Notice>{notice}</Notice>}
-        {!done && String(TOSS_LINK_CLIENT_KEY).startsWith("test_") && <Notice>지금은 테스트 결제입니다. 실제로 돈이 빠지지 않습니다.</Notice>}
+        {!done && !expired && String(TOSS_LINK_CLIENT_KEY).startsWith("test_") && <Notice>지금은 테스트 결제입니다. 실제로 돈이 빠지지 않습니다.</Notice>}
         {/* 소개수수료 결제는 오더에서 들어온 화면이라 돌아갈 길을 둔다 — 결제 뒤에는 주 버튼, 결제 전에는 테두리 버튼 */}
         {isReferralOrder && !busy && (
           done
@@ -111,9 +134,17 @@ const PgLinkPage = () => {
             : <BackBtn type="button" onClick={backToOrder}>오더로 돌아가기</BackBtn>
         )}
         {/* 결제 링크는 어디서 만들었든 PG → 홈프로 정산계좌 → 사업자에게 분배 (형 확정 2026-10-13) */}
-        <Foot>{isReferralOrder
-          ? "결제된 소개수수료는 홈프로를 거쳐 접수자의 정산계좌로 정산됩니다. 결제가 끝나면 접수자 확인 없이 입금 확인까지 자동으로 처리됩니다."
-          : "결제 대금은 홈프로를 거쳐 사업자에게 정산됩니다."}</Foot>
+        {isReferralOrder ? (
+          <Foot>결제된 소개수수료는 홈프로를 거쳐 접수자의 정산계좌로 정산됩니다. 결제가 끝나면 접수자 확인 없이 입금 확인까지 자동으로 처리됩니다.</Foot>
+        ) : (
+          /* 받는 분 안내 — 대표가 준 글 그대로 (리뷰 11/28) */
+          <Guide style={{ marginTop: 24 }}>
+            <GuideTitle>작업대금 결제 링크 안내</GuideTitle>
+            <GuideText>본 결제 링크는 홈프로(HomePro) 결제 시스템을 통해 발송된 작업대금 결제 페이지로 연결됩니다.</GuideText>
+            <GuideText>링크 접속 후 신용·체크카드 및 간편결제로 결제하실 수 있으며, 결제 완료 시 영수증(매출전표) 확인이 가능합니다.</GuideText>
+            <GuideText>작업 내역이나 결제 금액에 문의가 있으신 경우 안내된 작업 항목을 확인하신 뒤 담당 사업자에 문의해 주세요.</GuideText>
+          </Guide>
+        )}
       </>
     );
   };
@@ -152,4 +183,7 @@ const BackBtn = styled.button`
 const Notice = styled.div` margin-top: 12px; font-size: 15px; color: ${THEME.text}; line-height: 1.5; text-align: center; word-break: keep-all; `;
 const DoneText = styled.div` margin-top: 20px; font-size: 17px; font-weight: 700; color: #15803d; text-align: center; `;
 const Msg = styled.div` padding: 60px 0; font-size: 16px; color: ${THEME.text}; text-align: center; word-break: keep-all; `;
+const Guide = styled.div` margin-top: 16px; padding: 14px 16px; background: #fff; border: 1px solid #d9dde3; border-radius: 12px; `;
+const GuideTitle = styled.div` font-size: 15px; font-weight: 700; color: ${THEME.text}; margin-bottom: 6px; `;
+const GuideText = styled.div` font-size: 14px; line-height: 1.6; color: ${THEME.textSecondary}; word-break: keep-all; white-space: pre-wrap; & + & { margin-top: 6px; } `;
 const Foot = styled.div` margin-top: 24px; font-size: 13px; line-height: 1.55; color: ${THEME.textSecondary}; word-break: keep-all; `;
