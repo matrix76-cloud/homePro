@@ -18,7 +18,7 @@
  *     수수료 값은 결제 승인 때 서버가 요청 문서에 적는다(config/pgFee.js). 그 전에 결제된 작업대금 링크는 값이 없어 수수료 없이 본다.
  *   · 결제 뒤 사업자가 [결제 취소 요청]을 누른 결제링크도 '환불 필요'로 뜬다(PgPaymentService.requestPgRefund).
  *   · 탭 [월별 수수료 집계] — 공제한 수수료는 홈프로 명의 세금계산서 발행 대상이라, 달마다 회원별 합계(공급가 · 부가세)를 낸다.
- *     전자세금계산서 자동 발행 연동은 아직 없다. 회원의 사업자등록번호도 아직 회원 정보에 없다(사업자등록증 사진만 있다).
+ *     전자세금계산서 자동 발행 연동은 아직 없다. 받는 쪽 정보는 회원이 적은 users.taxInvoice(사업자번호 · 상호 · 대표자 · 이메일 · 주소 · 업태, 11/30)를 쓴다.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, getDocs, getDoc, doc, updateDoc, addDoc, serverTimestamp } from "firebase/firestore";
@@ -217,7 +217,7 @@ export default function AdminPgSettlePage() {
     if (!need.length) return;
     let alive = true;
     Promise.all(need.map(async (u) => {
-      try { const d = await getDoc(doc(db, "users", u)); const v = d.exists() ? d.data() : {}; return [u, { company: v.companyName || v.bizName || "", name: v.name || v.nickname || "", phone: v.phone || v.phoneNumber || "" }]; }
+      try { const d = await getDoc(doc(db, "users", u)); const v = d.exists() ? d.data() : {}; const t = v.taxInvoice || {}; return [u, { company: t.company || v.companyName || v.bizName || "", name: v.name || v.nickname || "", phone: v.phone || v.phoneNumber || "", bizNo: t.bizNo || "", ceo: t.ceo || "", email: t.email || "", address: t.address || "", bizType: t.bizType || "" }]; }
       catch (e) { return [u, { company: "", name: "", phone: "" }]; }
     })).then((list) => { if (alive) setNames((prev) => ({ ...prev, ...Object.fromEntries(list) })); });
     return () => { alive = false; };
@@ -225,10 +225,10 @@ export default function AdminPgSettlePage() {
   }, [monthly]);
 
   const downloadMonthlyCsv = () => {
-    const head = ["귀속 월", "회원(상호)", "이름", "연락처", "회원 uid", "결제 건수", "결제 합계", `${PG_FEE_NAME} 합계(VAT 포함)`, "공급가액", "부가세", "정산 합계"];
+    const head = ["귀속 월", "회원(상호)", "이름", "연락처", "사업자등록번호", "대표자", "세금계산서 이메일", "사업장 주소", "업태", "회원 uid", "결제 건수", "결제 합계", `${PG_FEE_NAME} 합계(VAT 포함)`, "공급가액", "부가세", "정산 합계"];
     const lines = monthly.map((x) => {
       const n = names[x.uid] || {};
-      return [month, n.company || x.name || "", n.name || "", n.phone || "", x.uid, x.count, x.amount, x.fee, x.supply, x.vat, x.settle]
+      return [month, n.company || x.name || "", n.name || "", n.phone || "", n.bizNo || "", n.ceo || "", n.email || "", n.address || "", n.bizType || "", x.uid, x.count, x.amount, x.fee, x.supply, x.vat, x.settle]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
     });
     const blob = new Blob(["\ufeff" + [head.join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
@@ -272,10 +272,10 @@ export default function AdminPgSettlePage() {
         <div style={{ minHeight: 420 }}>
           {rows === null ? <Loading>불러오는 중...</Loading> : monthly.length === 0 ? <Empty>이 달에 수수료가 공제된 결제가 없습니다.</Empty> : (
             <TableWrap>
-              <Table $minW="1080px">
+              <Table $minW="1260px">
                 <thead>
                   <tr>
-                    <Th>번호</Th><Th>회원(상호)</Th><Th>이름 · 연락처</Th>
+                    <Th>번호</Th><Th>회원(상호)</Th><Th>이름 · 연락처</Th><Th>세금계산서 정보</Th>
                     <Th style={{ textAlign: "right" }}>결제 건수</Th><Th style={{ textAlign: "right" }}>결제 합계</Th>
                     <Th style={{ textAlign: "right" }}>수수료 합계</Th><Th style={{ textAlign: "right" }}>공급가액</Th><Th style={{ textAlign: "right" }}>부가세</Th>
                     <Th style={{ textAlign: "right" }}>정산 합계</Th>
@@ -290,6 +290,7 @@ export default function AdminPgSettlePage() {
                         <Td>{i + 1}</Td>
                         <Td>{n.company || x.name || ""}<div><Mono>{x.uid}</Mono></div></Td>
                         <Td>{n.name || ""}{n.phone ? <div>{n.phone}</div> : null}</Td>
+                        <Td>{n.email ? <>{n.bizNo}{n.ceo ? ` · ${n.ceo}` : ""}<div>{n.email}</div></> : <span style={{ color: "#d93025" }}>미등록</span>}</Td>
                         <Td style={num}>{x.count}건</Td>
                         <Td style={num}>{won(x.amount)}</Td>
                         <Td style={{ ...num, fontWeight: 600 }}>{won(x.fee)}</Td>

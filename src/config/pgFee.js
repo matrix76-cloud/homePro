@@ -13,8 +13,8 @@ export const PG_FEE_RATE = 3.5;
 export const PG_FEE_NAME = "PG 결제·정산 수수료";
 export const PG_FEE_LABEL = `${PG_FEE_NAME} ${PG_FEE_RATE}%(VAT 포함)`;
 
-/** 오더 등록 · 결제링크 화면 고지 문구 (대표가 준 글 그대로) */
-export const PG_FEE_NOTICE = `오더 매칭 수수료는 0원이며, PG 안전결제·정산 이용 시 결제 금액의 ${PG_FEE_RATE}%(VAT 포함)가 결제·정산 수수료로 공제된 후 등록된 계좌로 정산 입금됩니다. (공제 수수료에 대해서는 매월 전자세금계산서가 발행됩니다.)`;
+/** 오더 등록 · 결제링크 화면 고지 문구 (대표가 준 글 — 11/30 앞의 '오더 매칭 수수료는 0원이며,' 를 뺐다) */
+export const PG_FEE_NOTICE = `PG 안전결제·정산 이용 시 결제 금액의 ${PG_FEE_RATE}%(VAT 포함)가 결제·정산 수수료로 공제된 후 등록된 계좌로 정산 입금됩니다. (공제 수수료에 대해서는 매월 전자세금계산서가 발행됩니다.)`;
 
 /** 결제 금액 → 수수료 · 정산 입금액 · 수수료의 공급가/부가세 */
 export const pgSettle = (amount, rate = PG_FEE_RATE) => {
@@ -41,10 +41,9 @@ export const pgMoneyOf = (r, { legacyNoFee = false } = {}) => {
   return pgSettle(amount);
 };
 
-/** 정산 내역서 네 줄 — 총 결제 금액 / 매칭·중개 수수료 0원 / PG 결제·정산 수수료 / 최종 정산 입금액 */
+/** 정산 내역서 세 줄 — 총 결제 금액 / PG 결제·정산 수수료 / 최종 정산 입금액 (매칭·중개 수수료 줄은 11/30 대표 지시로 뺐다) */
 export const pgSettleLines = (m) => [
   { k: "총 결제 금액", v: `${m.amount.toLocaleString()}원` },
-  { k: "매칭·중개 수수료", v: "0원" },
   { k: `${PG_FEE_NAME} (${m.rate ?? PG_FEE_RATE}%, VAT 포함)`, v: m.fee == null ? "-" : `-${m.fee.toLocaleString()}원`, note: "홈프로 세금계산서 발행 대상" },
   { k: "최종 정산 입금액", v: `${m.settle.toLocaleString()}원`, strong: true },
 ];

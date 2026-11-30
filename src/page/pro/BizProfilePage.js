@@ -23,6 +23,7 @@ import { collection, query, where, getDocs, doc, getDoc } from "firebase/firesto
 import { COLLECTIONS } from "../../config/homeproConfig";
 import { getProsByCategory, ACTIVE_APPROVAL_STATUSES } from "../../service/ProService";
 import { upsertUserProfile } from "../../service/UserProfileService";
+import TaxInvoiceForm from "../../components/TaxInvoiceForm";
 import { createChatRoom } from "../../service/ChatService";
 import { CATEGORY_ICONS } from "../../utility/CategoryIcons";
 import { GradeBadge, GradeProgressBar, getGradeRule, GRADE_SYSTEM_ENABLED } from "../../utility/gradeUtils";
@@ -82,6 +83,7 @@ const BizProfilePage = () => {
   const [account, setAccount] = useState({ bank: "", number: "", holder: "" });
   const [savingAccount, setSavingAccount] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [taxOpen, setTaxOpen] = useState(false); // 세금계산서 정보 칸 (대표 리뷰 11/30)
 
   // 포트폴리오·SNS 링크
   const [sns, setSns] = useState(EMPTY_SNS);
@@ -867,6 +869,39 @@ const BizProfilePage = () => {
                       {savingAccount ? "저장 중..." : "계좌 저장"}
                     </AccountSaveBtn>
                   </>
+                )}
+              </AccountCard>
+            )}
+
+            {/* 세금계산서 정보 — PG 결제·정산 수수료의 전자세금계산서를 받을 사업자 정보 · 이메일 (대표 리뷰 11/30, 본인만) */}
+            {!isViewingOther && (
+              <AccountCard>
+                <AccountHeadRow onClick={() => setTaxOpen((v) => !v)} style={{ cursor: "pointer" }}>
+                  <div>
+                    <AccountTitle>세금계산서 정보</AccountTitle>
+                    <AccountSub style={{ marginBottom: 0 }}>
+                      {myProfile?.taxInvoice?.email
+                        ? `수신 이메일 ${myProfile.taxInvoice.email}`
+                        : "결제·정산 수수료 전자세금계산서를 받을 이메일과 사업자 정보를 등록하세요"}
+                    </AccountSub>
+                  </div>
+                  {taxOpen
+                    ? <IoChevronDown size={20} color={THEME.muted} />
+                    : <IoChevronForward size={20} color={THEME.muted} />}
+                </AccountHeadRow>
+                {taxOpen && (
+                  <div style={{ marginTop: 14 }}>
+                    <TaxInvoiceForm
+                      uid={myUid}
+                      profile={myProfile || userData}
+                      onSaved={(taxInvoice) => {
+                        setMyProfile((p) => ({ ...(p || {}), taxInvoice }));
+                        refreshUser && refreshUser();
+                        setTaxOpen(false);
+                        alert("세금계산서 정보가 저장되었습니다");
+                      }}
+                    />
+                  </div>
                 )}
               </AccountCard>
             )}

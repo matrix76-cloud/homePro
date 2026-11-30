@@ -23,6 +23,7 @@ import { pcOnly, PC, PcTable, PcTHead, PcTRow, PcEmpty } from "../../pc/pcKit";
 import { isIosApp } from "../../bridge/webviewBridge";
 import { PG_FEE_LABEL, PG_FEE_NOTICE, pgSettle, pgMoneyOf, pgSettleLines } from "../../config/pgFee";
 import { notifyOrderEvent } from "../../service/OrderNotifyService";
+import TaxInvoiceForm from "../../components/TaxInvoiceForm";
 import {
   PG_TARGETS, pgTargetLabel, PG_EXPIRE_DAYS, PG_EXPIRE_DEFAULT, PG_REFUND_NOTE_DEFAULT,
   PG_VIEW_LABEL, pgViewState, pgSettleText,
@@ -69,11 +70,22 @@ const sendLine = (r) => {
 
 const PgPaymentPage = () => {
   const navigate = useNavigate();
-  const { userData, currentUser } = useAuth();
+  const { userData, currentUser, refreshUser } = useAuth();
   const uid = userData?.uid || currentUser?.uid;
   const allowed = !isIosApp() || getAccessTier(userData) === "tier0"; // 웹·안드로이드는 누구나, 아이폰 앱만 0차수
   const sellerName = userData?.bizName || userData?.companyName || userData?.nickname || userData?.name || "";
   const hasAccount = !!userData?.account?.number;
+  // 세금계산서 받을 이메일 — 비어 있으면 처음 들어올 때 입력창을 띄운다 (대표 리뷰 11/30)
+  const [taxInvoice, setTaxInvoice] = useState(null);
+  const tax = taxInvoice || userData?.taxInvoice || null;
+  const hasTaxEmail = !!tax?.email;
+  const [taxSheet, setTaxSheet] = useState(false);
+  const [taxAsked, setTaxAsked] = useState(false);
+  useEffect(() => {
+    if (!uid || !allowed || !userData || taxAsked) return;
+    setTaxAsked(true);
+    if (!userData?.taxInvoice?.email) setTaxSheet(true);
+  }, [uid, allowed, userData, taxAsked]);
 
   const pcWide = usePcWide();
   const [tab, setTab] = useState("create");
@@ -113,6 +125,7 @@ const PgPaymentPage = () => {
 
   const submit = async () => {
     if (!canSubmit || busy) return;
+    if (!hasTaxEmail) { setTaxSheet(true); return; }
     setBusy(true);
     try {
       const order = isMember ? (orders || []).find((x) => x.id === form.orderId) : null;
@@ -393,6 +406,15 @@ const PgPaymentPage = () => {
           <IntroFee>{PG_FEE_LABEL}</IntroFee>
         </Intro>
 
+        {allowed && (
+          <TaxLine>
+            {hasTaxEmail
+              ? <>세금계산서 수신 이메일 <b>{tax.email}</b></>
+              : <>세금계산서 수신 이메일이 등록되어 있지 않습니다</>}
+            <InlineLink type="button" onClick={() => setTaxSheet(true)}>{hasTaxEmail ? "변경" : "등록"}</InlineLink>
+          </TaxLine>
+        )}
+
         {!allowed ? (
           <Gate>
             <GateTitle>이 계정에서는 이용할 수 없습니다</GateTitle>
@@ -416,6 +438,24 @@ const PgPaymentPage = () => {
         )}
       </Wrap>
       {toast && <Toast>{toast}</Toast>}
+      {taxSheet && (
+        <SheetDim onClick={() => setTaxSheet(false)}>
+          <Sheet onClick={(e) => e.stopPropagation()}>
+            <SheetHead>
+              <SheetTitle>전자세금계산서 발행 정보</SheetTitle>
+              <SheetClose type="button" onClick={() => setTaxSheet(false)}>{hasTaxEmail ? "닫기" : "나중에"}</SheetClose>
+            </SheetHead>
+            <SheetBody>
+              <TaxInvoiceForm
+                uid={uid}
+                profile={{ ...(userData || {}), taxInvoice: tax || userData?.taxInvoice }}
+                saveLabel={hasTaxEmail ? "변경 저장" : "등록하고 계속하기"}
+                onSaved={(t) => { setTaxInvoice(t); setTaxSheet(false); refreshUser && refreshUser(); flash("세금계산서 정보를 저장했습니다."); }}
+              />
+            </SheetBody>
+          </Sheet>
+        </SheetDim>
+      )}
     </SimpleBackLayout>
   );
 };
@@ -518,3 +558,23 @@ const Toast = styled.div`
   position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
   max-width: 360px; width: calc(100% - 40px); padding: 14px 16px; background: #1b1f27; color: #fff; font-size: 15px; line-height: 1.5; border-radius: 10px; text-align: center; z-index: 50;
 `;
+const TaxLine = styled.div`
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px;
+  padding: 12px 14px; background: #fff; border: 1px solid #d9dde3; border-radius: 10px;
+  font-size: 15px; color: ${THEME.text}; b { font-weight: 600; word-break: break-all; }
+  ${pcOnly`border-radius: 0; border-color: ${PC.line}; padding: 14px 26px; margin-bottom: 22px;`}
+`;
+const SheetDim = styled.div`
+  position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.4);
+  display: flex; align-items: flex-end; justify-content: center;
+  @media (min-width: 900px) { align-items: center; }
+`;
+const Sheet = styled.div`
+  width: 100%; max-width: 560px; max-height: 88vh; display: flex; flex-direction: column;
+  background: #fff; border-radius: 16px 16px 0 0;
+  @media (min-width: 900px) { max-width: 860px; border-radius: 4px; }
+`;
+const SheetHead = styled.div` display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 12px; border-bottom: 1px solid #e6e8ec; `;
+const SheetTitle = styled.div` font-size: 18px; font-weight: 700; color: ${THEME.text}; `;
+const SheetClose = styled.button` background: none; border: 1px solid #d9dde3; border-radius: 8px; padding: 8px 14px; font-size: 15px; font-family: inherit; color: ${THEME.text}; cursor: pointer; `;
+const SheetBody = styled.div` padding: 18px 20px calc(24px + env(safe-area-inset-bottom)); overflow-y: auto; `;

@@ -21,6 +21,7 @@ import ORDER_FORM_CONFIG, { COMMON_B2B_FIELDS, infoIncentiveText } from "../../c
 import SimpleBackLayout from "../../screen/Layout/Layout/SimpleBackLayout";
 import { IoCloseCircle, IoShieldCheckmarkOutline, IoChevronForward } from "react-icons/io5";
 import { CATEGORY_ICONS } from "../../utility/CategoryIcons";
+import { KR_AREAS } from "../../utility/constants";
 import usePcWide from "../../hooks/usePcWide";
 import { pcOnly, PC } from "../../pc/pcKit";
 import { REFERRAL_RECEIVE_OPTIONS, referralReceiveLabel } from "../../config/referralReceive";
@@ -705,6 +706,20 @@ export const OrderCreateContent = ({ backRef } = {}) => {
   })();
   const fileInputRef = useRef(null);
   const [addressDetail, setAddressDetail] = useState("");
+  // 주소를 시·군·구까지만 적는 방식 (장비야와 같은 꼴 · 대표 리뷰 11/30) — address 에 "서울 강남구" 처럼 들어간다
+  const [regionOnly, setRegionOnly] = useState(false);
+  const [regionSido, setRegionSido] = useState("");
+  const [regionGu, setRegionGu] = useState("");
+  const pickRegion = (sido, gu) => {
+    setRegionSido(sido); setRegionGu(gu);
+    setAddress(sido ? (gu ? `${sido} ${gu}` : sido) : "");
+    setAddressDetail("");
+  };
+  const switchAddrMode = (only) => {
+    if (only === regionOnly) return;
+    setRegionOnly(only);
+    setAddress(""); setAddressDetail(""); setRegionSido(""); setRegionGu("");
+  };
   const [customInput, setCustomInput] = useState("");
   const [optionEtc, setOptionEtc] = useState(""); // 옵션 "기타(입력)" 텍스트
   const [showAddressSearch, setShowAddressSearch] = useState(false);
@@ -849,6 +864,10 @@ export const OrderCreateContent = ({ backRef } = {}) => {
       : (editOrder.location && typeof editOrder.location === "object" ? [editOrder.location.sido, editOrder.location.gu].filter(Boolean).join(" ") : "");
     const baseAddr = typeof editOrder.address === "string" && editOrder.address ? editOrder.address : locStr;
     setAddress(baseAddr || "");
+    if (editOrder.regionOnly) {
+      const [sd, ...rest] = String(baseAddr || "").split(" ");
+      setRegionOnly(true); setRegionSido(sd || ""); setRegionGu(rest.join(" "));
+    }
     if (typeof editOrder.addressDetail === "string") setAddressDetail(editOrder.addressDetail);
     else setAddressDetail(baseAddr && locStr.startsWith(baseAddr) ? locStr.slice(baseAddr.length).trim() : "");
     // 기존 사진 — URL 그대로 칸에 보여 주고, 저장 때 남은 것 + 새로 올린 것을 합친다
@@ -1373,7 +1392,7 @@ export const OrderCreateContent = ({ backRef } = {}) => {
     if (!workDate) { showToast("작업날짜를 선택해주세요"); return false; }
     if (workDate === "예약날짜" && !workDatePicker) { showToast("예약날짜(달력)를 선택해주세요"); return false; }
     if (workDate === "예약날짜" && workDatePicker > reserveMaxDate()) { showToast("예약날짜는 오늘부터 1개월 안에서 골라주세요"); return false; }
-    if (!address.trim()) { showToast("주소를 입력해주세요"); return false; }
+    if (!address.trim()) { showToast(regionOnly ? "시/도를 선택해주세요" : "주소를 입력해주세요"); return false; }
     // 구인 — 주소 아래에서 현장도착 / 픽업위치 중 하나를 고르고, 픽업위치면 장소를 적어야 한다 (대표 리뷰 11/21)
     if (arrivalSec) {
       if (!arrivalMode) { showToast("현장도착 · 픽업위치 중 하나를 골라주세요"); return false; }
@@ -1628,6 +1647,7 @@ export const OrderCreateContent = ({ backRef } = {}) => {
           writerPhoto,
           location: addressDetail.trim() ? `${address} ${addressDetail.trim()}` : address,
           addressDetail: addressDetail.trim() || null, // 수정 때 상세주소를 되살리려고 따로 저장
+          regionOnly, // 시·군·구까지만 적은 주소 (상세 위치는 배정 뒤 채팅으로)
           photos: photoURLs,
           // B2B 공통 필드
           workDate: workDate || null,
@@ -2374,12 +2394,34 @@ export const OrderCreateContent = ({ backRef } = {}) => {
           {/* 주소 */}
           <Section $half>
             <Label>주소</Label>
-            <AddressRow onClick={openDaumPostcode}>
-              <AddressText $hasValue={!!address}>{address || "주소를 검색하세요"}</AddressText>
-              <AddressBtn type="button">검색</AddressBtn>
-            </AddressRow>
-            {address && (
-              <Input style={{ marginTop: 8 }} placeholder="상세주소 입력 (동/호수 등)" value={addressDetail} onChange={(e) => setAddressDetail(e.target.value)} />
+            <ChipGrid $min={110} style={{ marginBottom: 10 }}>
+              <Chip type="button" $selected={!regionOnly} onClick={() => switchAddrMode(false)}>주소 검색</Chip>
+              <Chip type="button" $selected={regionOnly} onClick={() => switchAddrMode(true)}>시·군·구만 입력</Chip>
+            </ChipGrid>
+            {regionOnly ? (
+              <>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <TimeSelect value={regionSido} onChange={(e) => pickRegion(e.target.value, "")}>
+                    <option value="">시/도</option>
+                    {KR_AREAS.map((a) => <option key={a.sido} value={a.sido}>{a.sido}</option>)}
+                  </TimeSelect>
+                  <TimeSelect value={regionGu} disabled={!regionSido} onChange={(e) => pickRegion(regionSido, e.target.value)}>
+                    <option value="">시/군/구 (전체)</option>
+                    {(KR_AREAS.find((a) => a.sido === regionSido)?.guList || []).map((g) => <option key={g} value={g}>{g}</option>)}
+                  </TimeSelect>
+                </div>
+                <PhotoHint style={{ marginTop: 8 }}>시·군·구만 정해도 접수할 수 있습니다. 상세 위치는 배정 뒤 채팅으로 알려 주세요.</PhotoHint>
+              </>
+            ) : (
+              <>
+                <AddressRow onClick={openDaumPostcode}>
+                  <AddressText $hasValue={!!address}>{address || "주소를 검색하세요"}</AddressText>
+                  <AddressBtn type="button">검색</AddressBtn>
+                </AddressRow>
+                {address && (
+                  <Input style={{ marginTop: 8 }} placeholder="상세주소 입력 (동/호수 등)" value={addressDetail} onChange={(e) => setAddressDetail(e.target.value)} />
+                )}
+              </>
             )}
             {/* 구인 — 주소 아래에서 현장도착 / 픽업위치 중 하나를 고른다. 현장도착은 주소지를, 픽업위치는 입력칸을 보여 준다 (대표 리뷰 11/21) */}
             {arrivalSec && (
