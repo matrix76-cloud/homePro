@@ -19,7 +19,11 @@ export const REFERRAL_RECEIVE_OPTIONS = [
 /** PG 결제·정산 수수료율(%) — VAT 포함 */
 export const REFERRAL_PG_FEE_RATE = PG_FEE_RATE;
 
-export const referralReceiveOf = (order) => order?.referralReceiveMethod || "transfer";
+/* ★대표 리뷰 2026-12-04 "소개수수료 수령 수단 삭제 · 계좌이체만 표기 · 소개비 결제도 PG결제 삭제".
+   접수 화면에서 고르는 칸을 없앴고, 예전에 any · pg 로 접수된 오더도 계좌이체로만 보여 준다(카드 결제 버튼 없음).
+   다시 켜려면 아래 줄을 order?.referralReceiveMethod || "transfer" 로 되돌린다. */
+export const REFERRAL_RECEIVE_ENABLED = false;
+export const referralReceiveOf = (order) => (REFERRAL_RECEIVE_ENABLED ? order?.referralReceiveMethod || "transfer" : "transfer");
 export const referralReceiveLabel = (v) => (REFERRAL_RECEIVE_OPTIONS.find((o) => o.value === v) || REFERRAL_RECEIVE_OPTIONS[1]).label;
 export const referralAllowsPg = (order) => ["any", "pg"].includes(referralReceiveOf(order));
 export const referralAllowsTransfer = (order) => ["any", "transfer"].includes(referralReceiveOf(order));

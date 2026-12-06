@@ -15,7 +15,7 @@ import {
   buildTossSendUrl, openExternal, markReferralSent, confirmReferralReceived,
 } from "../../service/PayFlowService";
 import { PG_MAX_AMOUNT, createReferralPayRequest } from "../../service/PgPaymentService";
-import { referralReceiveOf, referralReceiveLabel, referralAllowsPg, referralAllowsTransfer, referralPgSettle, REFERRAL_PG_FEE_RATE } from "../../config/referralReceive";
+import { referralReceiveOf, referralAllowsPg, referralAllowsTransfer, referralPgSettle, REFERRAL_PG_FEE_RATE } from "../../config/referralReceive";
 import { PG_FEE_LABEL, pgSettle, pgSettleLines } from "../../config/pgFee";
 import { acquireLock, releaseLock, subscribeLock, isLockValid, lockRemainSec, validCompareLocks, COMPARE_MAX } from "../../service/OrderLockService";
 import { isInsuranceRequired, getOrderInsuranceState, needsInsuranceDecision, autoApplyPolicy, skipOrderInsurance, resetOrderInsurance, INSURANCE_TYPE_LABEL } from "../../service/OrderInsuranceService";
@@ -1243,14 +1243,8 @@ const OrderDetailPage = () => {
                       : `정률 ${order.referralFee.rate}%`}
               </ConditionValue>
             </ConditionRow>
-            {/* 돈으로 주는 소개수수료는 접수자가 고른 수령 수단을 보여 준다 (대표 리뷰 11/27). 값이 없는 예전 오더는 계좌이체.
-                H-포인트 소개수수료는 예전처럼 지급방법 한 줄 */}
-            {referralIsMoney ? (
-              <ConditionRow>
-                <ConditionLabel>수령 수단</ConditionLabel>
-                <ConditionValue>{referralReceiveLabel(referralReceive)}</ConditionValue>
-              </ConditionRow>
-            ) : order.referralPayMethod ? (
+            {/* 수령 수단 줄은 뺐다 — 대표 리뷰 12/04 "수령수단 삭제 · 계좌이체만". H-포인트 소개수수료는 예전처럼 지급방법 한 줄 */}
+            {referralIsMoney ? null : order.referralPayMethod ? (
               <ConditionRow>
                 <ConditionLabel>지급방법</ConditionLabel>
                 <ConditionValue>{order.referralPayMethod}</ConditionValue>

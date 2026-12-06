@@ -24,8 +24,7 @@ import { CATEGORY_ICONS } from "../../utility/CategoryIcons";
 import { KR_AREAS } from "../../utility/constants";
 import usePcWide from "../../hooks/usePcWide";
 import { pcOnly, PC } from "../../pc/pcKit";
-import { REFERRAL_RECEIVE_OPTIONS, referralReceiveLabel } from "../../config/referralReceive";
-import { PG_FEE_NOTICE } from "../../config/pgFee";
+import { REFERRAL_RECEIVE_OPTIONS, REFERRAL_RECEIVE_ENABLED, referralReceiveLabel } from "../../config/referralReceive";
 import { RECRUIT_MAX_NEED, buildRecruitSlots, createRecruitOrders } from "../../service/RecruitService";
 
 /* 예약날짜는 오늘부터 1개월 안쪽만 — PG 신청서의 서비스 제공 기간(1개월)에 맞춤 (PG사 보완 요청 2026-10-14) */
@@ -1351,7 +1350,8 @@ export const OrderCreateContent = ({ backRef } = {}) => {
   const isBalanceType = b2bPriceType === "balance";
   // 소개수수료 수령 수단을 골라야 하나 — 돈으로 받는 소개수수료(정률 · 정액)를 걸었을 때만 (대표 리뷰 11/27).
   //  H-포인트 소개수수료 · 배수 · 미설정 · 정보공유 · 잔금 · 구인 · 셀프등록에는 없다
-  const needsReferralReceive = !isInfoType && !isBalanceType && !isWorkerCall && !selfOrder && (referralFeeType === "rate" || referralFeeType === "fixed");
+  // 대표 리뷰 12/04 — 수령 수단 칸 삭제(계좌이체만). REFERRAL_RECEIVE_ENABLED 가 false 면 고르지도 저장하지도 않는다
+  const needsReferralReceive = REFERRAL_RECEIVE_ENABLED && !isInfoType && !isBalanceType && !isWorkerCall && !selfOrder && (referralFeeType === "rate" || referralFeeType === "fixed");
   // PG안전결제(또는 상관없음)로 받으면 카드로 결제된 돈을 내 정산계좌로 정산받는다 → 계좌가 없으면 그 자리에서 알려 준다
   const myUidForAccount = user?.uid || userData?.uid || "";
   useEffect(() => {
@@ -2704,29 +2704,6 @@ export const OrderCreateContent = ({ backRef } = {}) => {
                 )}
               </>
             )}
-            {/* 소개수수료 수령 수단 — 정률 · 정액으로 걸었으면 꼭 고른다 (대표 리뷰 11/27). 보기 · 설명은 config/referralReceive.js */}
-            {needsReferralReceive && (
-              <>
-                <Label style={{ marginTop: 24, marginBottom: 0 }}>
-                  소개수수료 수령 수단 <span style={{ fontWeight: 400, fontSize: 15 }}>(필수)</span>
-                </Label>
-                <ChipGrid $min={170} style={{ marginTop: 12 }}>
-                  {REFERRAL_RECEIVE_OPTIONS.map((o) => (
-                    <Chip key={o.value} $selected={referralReceive === o.value} onClick={() => setReferralReceive(o.value)}>{o.label}</Chip>
-                  ))}
-                </ChipGrid>
-                {REFERRAL_RECEIVE_OPTIONS.some((o) => o.value === referralReceive) && (
-                  <ReceiveDesc>{REFERRAL_RECEIVE_OPTIONS.find((o) => o.value === referralReceive).desc}</ReceiveDesc>
-                )}
-                {/* PG 로 받을 수 있는 수단을 골랐으면 수수료 고지 문구 (대표 리뷰 11/28 '오더 등록 화면 고지 문구') */}
-                {(referralReceive === "pg" || referralReceive === "any") && <ReceiveDesc>{PG_FEE_NOTICE}</ReceiveDesc>}
-                {(referralReceive === "pg" || referralReceive === "any") && myAccount === null && (
-                  <ReceiveDesc style={{ fontWeight: 600 }}>
-                    PG안전결제로 받으려면 정산계좌가 필요합니다. 접수한 뒤 비즈프로필에서 정산계좌를 등록해 주세요.
-                  </ReceiveDesc>
-                )}
-              </>
-            )}
           </Section>
           )}
 
@@ -2970,14 +2947,6 @@ const RecruitNote = styled.div`
   word-break: keep-all;
 `;
 
-/* 소개수수료 수령 수단 — 고른 보기의 설명 글 */
-const ReceiveDesc = styled.div`
-  margin-top: 10px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: ${THEME.text};
-  word-break: keep-all;
-`;
 
 const TimeRow = styled.div`
   display: flex;
