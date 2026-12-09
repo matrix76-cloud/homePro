@@ -1,5 +1,6 @@
 /* eslint-disable */
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { regionToDisplayName } from "../../utility/regionUtils";
 import { useParams } from "react-router-dom";
 import styled from "styled-components";
 import { collection, getDocs, doc, updateDoc, deleteDoc, query, where, orderBy, limit, serverTimestamp } from "firebase/firestore";
@@ -377,7 +378,7 @@ const AdminUsersPage = () => {
                     </ActionBtn>
                 </FV>
             </FieldRow>
-            <FieldRow><FL>지역</FL><FV>{selectedUser.region || "-"}</FV></FieldRow>
+            <FieldRow><FL>지역</FL><FV>{(typeof selectedUser.region === "object" && selectedUser.region ? regionToDisplayName(selectedUser.region) : selectedUser.region) || "-"}</FV></FieldRow>
             <FieldRow><FL>가입일</FL><FV>{formatDateTime(selectedUser.createdAt)}</FV></FieldRow>
             {selectedUser.linkedSocialUids?.length > 0 && (
                 <FieldRow><FL>소셜 연결</FL><FV style={{ fontSize: 13 }}>{selectedUser.linkedSocialUids.join(", ")}</FV></FieldRow>
