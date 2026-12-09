@@ -4,9 +4,10 @@
  * 가입 처리(policy 생성·users.insurance·orders.insurance 갱신)는 서버가 한다.
  */
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { THEME } from "../../config/homeproConfig";
 import SimpleBackLayout from "../../screen/Layout/Layout/SimpleBackLayout";
+import { usePayExit } from "../../service/payFlowExit";
 import { TOSS_METHOD_LABEL, PAY_PURPOSE_LABEL } from "../../utility/tossConfig";
 import { confirmPayment, readPaySession } from "../../service/payService";
 import { won, formatDateTime } from "../../service/InsuranceService";
@@ -15,7 +16,8 @@ import {
 } from "../insurance/insuranceStyles";
 
 const PaySuccessPage = () => {
-  const navigate = useNavigate();
+  // 토스 창을 다녀온 뒤라 뒤로가 토스 화면으로 들어가지 않게 — 떠날 땐 leave (12/09)
+  const leave = usePayExit(() => (isOrder ? (refId ? `/order/detail/${refId}` : "/order/my-orders") : "/insurance"));
   const [params] = useSearchParams();
   const once = useRef(false);
   const [state, setState] = useState("confirming");   // confirming · done · failed
@@ -48,9 +50,9 @@ const PaySuccessPage = () => {
   const isOrder = purpose === "insurance_order";
   const label = PAY_PURPOSE_LABEL[purpose] || "결제";
 
-  const goInsurance = () => navigate("/insurance", { replace: true });
-  const goOrder = () => navigate(refId ? `/order/detail/${refId}` : "/order/my-orders", { replace: true });
-  const retry = () => navigate(isOrder && refId ? `/pay?purpose=insurance_order&refId=${refId}` : purpose ? `/pay?purpose=${purpose}` : "/insurance", { replace: true });
+  const goInsurance = () => leave("/insurance");
+  const goOrder = () => leave(refId ? `/order/detail/${refId}` : "/order/my-orders");
+  const retry = () => leave(isOrder && refId ? `/pay?purpose=insurance_order&refId=${refId}` : purpose ? `/pay?purpose=${purpose}` : "/insurance");
 
   return (
     <SimpleBackLayout NAME="결제 결과" hideFooter onBack={isOrder ? goOrder : goInsurance}>

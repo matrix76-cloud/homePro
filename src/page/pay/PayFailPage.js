@@ -3,15 +3,17 @@
  * 카드 등록(빌링) 실패도 같은 주소로 온다 — 세션의 purpose 가 insurance_monthly 면 "카드 등록" 문구로.
  */
 import React, { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { THEME } from "../../config/homeproConfig";
 import SimpleBackLayout from "../../screen/Layout/Layout/SimpleBackLayout";
+import { usePayExit } from "../../service/payFlowExit";
 import { TOSS_FAIL_REASON } from "../../utility/tossConfig";
 import { readPaySession, clearPaySession } from "../../service/payService";
 import { Wrap, CardNote, PrimaryBtn, GhostBtn, FixedBar, Centered, PageTitle, PageSub, BtnRow } from "../insurance/insuranceStyles";
 
 const PayFailPage = () => {
-  const navigate = useNavigate();
+  // 토스 창을 다녀온 뒤라 뒤로가 토스 화면으로 들어가지 않게 — 떠날 땐 leave (12/09)
+  const leave = usePayExit(() => (isSubscription ? "/subscription" : isOrder && refId ? `/order/detail/${refId}` : "/insurance"));
   const [params] = useSearchParams();
   const [session] = useState(() => readPaySession());
   const code = params.get("code") || "";
@@ -28,17 +30,17 @@ const PayFailPage = () => {
 
   const goBack = () => {
     clearPaySession();
-    if (isSubscription) navigate("/subscription", { replace: true });
-    else navigate(isOrder && refId ? `/order/detail/${refId}` : "/insurance", { replace: true });
+    if (isSubscription) leave("/subscription");
+    else leave(isOrder && refId ? `/order/detail/${refId}` : "/insurance");
   };
   const retry = () => {
     clearPaySession();
     // 구독 실패의 [다시 시도]가 /pay?purpose=subscription(1개월 단건 결제)으로 가던 것을 구독 화면으로 (D14)
-    if (isSubscription) navigate("/subscription", { replace: true });
-    else if (isBilling) navigate("/insurance", { replace: true });
-    else if (isOrder && refId) navigate(`/pay?purpose=insurance_order&refId=${refId}`, { replace: true });
-    else if (purpose) navigate(`/pay?purpose=${purpose}`, { replace: true });
-    else navigate("/insurance", { replace: true });
+    if (isSubscription) leave("/subscription");
+    else if (isBilling) leave("/insurance");
+    else if (isOrder && refId) leave(`/pay?purpose=insurance_order&refId=${refId}`);
+    else if (purpose) leave(`/pay?purpose=${purpose}`);
+    else leave("/insurance");
   };
 
   return (

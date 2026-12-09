@@ -150,12 +150,23 @@ async function resolveCaller(request) {
     const authUid = request.auth && request.auth.uid;
     if (!authUid) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
     const users = db().collection(USERS);
+    // 앞단 getUserProfileByUid 와 같은 순서로 찾는다 — 연결된 본 계정이 먼저, 문서 ID 는 맨 끝.
+    // (12/09 대표 제보) 소셜을 본 계정에 붙인 뒤에도 소셜 쪽 빈 문서가 남은 회원은, 문서 ID 를 먼저 보면
+    // 서버는 빈 문서를 · 앞단은 본 계정을 회원으로 잡아 자동결제 customerKey 검사에서 막혔다.
+    const linkedQueries = [
+        ["authUid", "==", authUid],
+        ["linkedSocialUids", "array-contains", authUid],
+        ["linkedSocialUid", "==", authUid],
+        ["linkedEmailUids", "array-contains", authUid],
+        ["linkedEmailUid", "==", authUid],
+    ];
+    for (const [field, op, value] of linkedQueries) {
+        const q = await users.where(field, op, value).limit(1).get();
+        if (!q.empty) return { uid: q.docs[0].id, authUid, user: q.docs[0].data() };
+    }
     const direct = await users.doc(authUid).get();
     if (direct.exists) return { uid: authUid, authUid, user: direct.data() };
-    let q = await users.where("linkedSocialUids", "array-contains", authUid).limit(1).get();
-    if (q.empty) q = await users.where("linkedSocialUid", "==", authUid).limit(1).get();
-    if (q.empty) throw new HttpsError("failed-precondition", "회원 정보를 찾을 수 없습니다. 가입을 먼저 마쳐주세요.");
-    return { uid: q.docs[0].id, authUid, user: q.docs[0].data() };
+    throw new HttpsError("failed-precondition", "회원 정보를 찾을 수 없습니다. 가입을 먼저 마쳐주세요.");
 }
 
 const userDisplayName = (u) => (u && (u.companyName || u.name || u.nickname || u.displayName)) || "";

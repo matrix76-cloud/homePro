@@ -10,9 +10,10 @@
  * 서버 반환: { ok, resumed, policyId?, paymentId, amount, endAt(ISO), nextChargeAt(ISO), cardCompany, cardNumberMasked }
  */
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { THEME } from "../../config/homeproConfig";
 import SimpleBackLayout from "../../screen/Layout/Layout/SimpleBackLayout";
+import { usePayExit } from "../../service/payFlowExit";
 import { issueBilling, readPaySession } from "../../service/payService";
 import { won, formatDate } from "../../service/InsuranceService";
 import { InsuranceDone } from "../insurance/InsuranceCertificate";
@@ -21,7 +22,8 @@ import {
 } from "../insurance/insuranceStyles";
 
 const BillingSuccessPage = () => {
-  const navigate = useNavigate();
+  // 토스 창을 다녀온 뒤라 뒤로가 토스 화면으로 들어가지 않게 — 떠날 땐 leave (12/09)
+  const leave = usePayExit(() => (isSub ? "/subscription" : "/insurance"));
   const [params] = useSearchParams();
   const once = useRef(false);
   const [state, setState] = useState("issuing");   // issuing · done · failed
@@ -51,9 +53,9 @@ const BillingSuccessPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
-  const goBack = () => navigate(isSub ? "/subscription" : "/insurance", { replace: true });
+  const goBack = () => leave(isSub ? "/subscription" : "/insurance");
   // "/mypage" 는 없는 주소 — 마이페이지는 /MobileConfig (D15)
-  const goMy = () => navigate(isSub ? "/MobileConfig" : "/insurance/my", { replace: true });
+  const goMy = () => leave(isSub ? "/MobileConfig" : "/insurance/my");
   const card = info?.cardCompany || info?.cardNumberMasked
     ? `${info?.cardCompany || ""}${info?.cardCompany && info?.cardNumberMasked ? " " : ""}${info?.cardNumberMasked || ""}`
     : "";

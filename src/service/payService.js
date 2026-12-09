@@ -21,6 +21,7 @@ import {
   TOSS_CLIENT_KEY, TOSS_BILLING_CLIENT_KEY, TOSS_LINK_CLIENT_KEY, TOSS_SUCCESS_PATH, TOSS_FAIL_PATH, TOSS_BILLING_SUCCESS_PATH,
   PAY_SESSION_KEY, makeCustomerKey,
 } from "../utility/tossConfig";
+import { markPayStart } from "./payFlowExit";
 
 const call = (name) => httpsCallable(getFunctions(firebaseApp, FUNCTIONS_REGION), name);
 
@@ -90,6 +91,7 @@ export async function requestTossPayment({ widgets, tossOrderId, orderName, cust
   if (!widgets) throw new Error("결제창이 아직 준비되지 않았습니다.");
   if (!tossOrderId) throw new Error("주문번호가 없습니다.");
   savePaySession({ purpose, refId, tossOrderId });
+  markPayStart(); // 돌아와서 뒤로가 토스 화면으로 안 들어가게 (12/09)
   const origin = window.location.origin;
   await widgets.requestPayment({
     orderId: tossOrderId,
@@ -134,6 +136,7 @@ export async function requestBillingAuth({ customerKey, customerName, customerEm
   const toss = await loadTossPayments(TOSS_BILLING_CLIENT_KEY);
   const payment = toss.payment({ customerKey: key });
   const origin = window.location.origin;
+  markPayStart(); // 돌아와서 뒤로가 토스 화면으로 안 들어가게 (12/09)
   await payment.requestBillingAuth({
     method: "CARD",
     successUrl: `${origin}${TOSS_BILLING_SUCCESS_PATH}?purpose=${encodeURIComponent(purpose)}${planId ? `&plan=${encodeURIComponent(planId)}` : ""}`,

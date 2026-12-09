@@ -94,6 +94,7 @@ import PayPage from "./page/pay/PayPage";
 import PaySuccessPage from "./page/pay/PaySuccessPage";
 import PayFailPage from "./page/pay/PayFailPage";
 import BillingSuccessPage from "./page/pay/BillingSuccessPage";
+import { PayAfterRedirect } from "./service/payFlowExit";
 import RequireInsuranceAdmin from "./page/insurance-admin/RequireInsuranceAdmin";
 import InsuranceAdminLayout from "./page/insurance-admin/InsuranceAdminLayout";
 const InsAdminDashboardPage = React.lazy(() => import("./page/insurance-admin/InsAdminDashboardPage"));
@@ -449,6 +450,7 @@ const AnimatedRoutes = () => {
 
   return (
     <>
+    <PayAfterRedirect />
     {showPcHeader && <PcHeader />}
     {pcApp && <><PcSidebar /><PcTopBar /></>}
     <PcBody on={pcColumn} width={pcBodyWidth} left={pcChat ? <MobileChatpage /> : null}>
