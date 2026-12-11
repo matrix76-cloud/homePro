@@ -1,6 +1,6 @@
 /* eslint-disable */
 import { getAccessTier, tierFullLabel } from "../../utility/tierUtils";
-import { insuranceHidden } from "../../config/featureFlags";
+import { insuranceHidden, PAYLINK_SEND_ENABLED } from "../../config/featureFlags";
 import React, { useContext, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -1456,7 +1456,8 @@ const MobileConfigpage = () => {
         title: "홈프로 활동",
         items: [
           // 사업자도구 · 결제링크 보내기 / 조회 (대표 리뷰 11/28 — 10/13에 뺐던 PG결제 메뉴를 새 화면으로 다시 연다. 오더 시공대금 링크는 11/27에 없앴다)
-          isBiz && { t: "결제링크 보내기 / 조회", d: "고객에게 결제링크를 보내고 결제 여부를 확인합니다", to: "/mypage/pg" },
+          // 대표 리뷰 12/11 — 사업 초기에는 닫아 둔다(featureFlags.PAYLINK_SEND_ENABLED)
+          isBiz && PAYLINK_SEND_ENABLED && { t: "결제링크 보내기 / 조회", d: "고객에게 결제링크를 보내고 결제 여부를 확인합니다", to: "/mypage/pg" },
           isBiz && { t: "구독 관리", d: subLine, dColor: tier === "tier0" ? "#15803d" : null, to: "/subscription" },
           { t: "기술전수 수강생모집", d: "교육 공고를 등록하고 수강생을 모집하세요", to: "/education-market?seg=training&only=1" },
           { t: "거래장터", d: "자재 · 장비 · 소모품", to: "/education-market?seg=supplies&only=1" },
@@ -1641,7 +1642,8 @@ const MobileConfigpage = () => {
           <IoChevronForward size={18} color={THEME.text} />
         </MyRow>
         {/* 사업자도구 · 결제링크 보내기 / 조회 (대표 리뷰 11/28). 아이폰 앱에서는 화면이 열리는 구독(0차수) 계정에만 보인다 */}
-        {userData?.userType !== "customer" && (!isIosApp() || getAccessTier(userData) === "tier0") && (
+        {/* 대표 리뷰 12/11 — 사업 초기에는 닫아 둔다(featureFlags.PAYLINK_SEND_ENABLED) */}
+        {PAYLINK_SEND_ENABLED && userData?.userType !== "customer" && (!isIosApp() || getAccessTier(userData) === "tier0") && (
         <MyRow type="button" onClick={() => navigate("/mypage/pg")}>
           <IoLinkOutline size={24} color={THEME.text} />
           <MyRowText><strong>결제링크 보내기 / 조회</strong><span>고객에게 결제링크를 보내고 결제 여부 확인</span></MyRowText>

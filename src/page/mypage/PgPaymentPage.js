@@ -24,6 +24,7 @@ import { isIosApp } from "../../bridge/webviewBridge";
 import { PG_FEE_LABEL, PG_FEE_NOTICE, pgSettle, pgMoneyOf, pgSettleLines } from "../../config/pgFee";
 import { notifyOrderEvent } from "../../service/OrderNotifyService";
 import TaxInvoiceForm from "../../components/TaxInvoiceForm";
+import { PAYLINK_SEND_ENABLED } from "../../config/featureFlags";
 import {
   PG_TARGETS, pgTargetLabel, PG_EXPIRE_DAYS, PG_EXPIRE_DEFAULT, PG_REFUND_NOTE_DEFAULT,
   PG_VIEW_LABEL, pgViewState, pgSettleText,
@@ -460,7 +461,19 @@ const PgPaymentPage = () => {
   );
 };
 
-export default PgPaymentPage;
+/* 닫아 둔 동안의 화면 — 주소로 바로 들어와도 보내기 · 조회 대신 이 안내만 보인다 (대표 리뷰 12/11, featureFlags.PAYLINK_SEND_ENABLED) */
+const PgPaymentPaused = () => (
+  <SimpleBackLayout NAME="결제링크 보내기 / 조회" hideFooter>
+    <Wrap>
+      <Gate>
+        <GateTitle>준비 중입니다</GateTitle>
+        <GateText>결제링크 보내기 / 조회는 현재 준비 중입니다.</GateText>
+      </Gate>
+    </Wrap>
+  </SimpleBackLayout>
+);
+
+export default PAYLINK_SEND_ENABLED ? PgPaymentPage : PgPaymentPaused;
 
 const PG_COLS = "110px minmax(150px, 1fr) minmax(200px, 1.5fr) 120px minmax(150px, 1fr) minmax(180px, 1.1fr)";
 const Wrap = styled.div` padding: 16px 16px 48px; background: ${THEME.background}; min-height: 100%; box-sizing: border-box; word-break: keep-all;  ${pcOnly`max-width: 1180px; margin: 0 auto; padding: 28px 32px 60px;`} `;

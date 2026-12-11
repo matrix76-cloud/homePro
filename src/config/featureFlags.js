@@ -16,5 +16,14 @@
 export const INSURANCE_ENABLED = true;
 export const ORDER_DETAIL_INSURANCE_ROW = false;
 
+/**
+ * PAYLINK_SEND_ENABLED (대표 리뷰 2026-12-11 "결제링크 보내기/조회 비활성화 — 버튼 숨김 또는 준비중 처리. 다른 기능은 그대로",
+ *   카톡 같은 날 "결제링크는 사업초기 보류")
+ *   false 면 사업자도구 '결제링크 보내기 / 조회'를 닫는다 — 마이페이지 메뉴(폰 · PC)를 감추고, 주소(/mypage/pg)로 들어오면 '준비 중' 안내만 보인다.
+ *   이미 고객에게 나간 링크의 결제 화면(/pg/<번호>) · 채팅방의 [결제 화면 열기] · 관리자 정산 화면 · 서버 함수는 건드리지 않는다(형 12/12 "이미 나간 거는 신경 쓰지 마").
+ *   다시 열 때는 true 로 바꾸고 배포하면 된다.
+ */
+export const PAYLINK_SEND_ENABLED = false;
+
 /** 이 회원에게 보험을 감춰야 하나 */
 export const insuranceHidden = (userData) => !INSURANCE_ENABLED || userData?.pgReview === true;
