@@ -30,6 +30,7 @@ import { GradeBadge, GradeProgressBar, getGradeRule, GRADE_SYSTEM_ENABLED } from
 import { reportToBlacklist, BLACKLIST_REASONS } from "../../service/BlacklistService";
 import { blockUser, unblockUser, isBlocked as isBlockedCheck } from "../../service/BlockService";
 import { IoShieldOutline, IoBanOutline, IoImageOutline } from "react-icons/io5";
+import { toDecodableImage } from "../../utility/imageUtils";
 import {
   MAX_CERTIFICATES, saveBusinessLicense, removeBusinessLicense,
   addCertificate, removeCertificate, hasBusinessLicense, bizStatusLabel, isFreelancerNoBiz,
@@ -175,7 +176,9 @@ const BizProfilePage = () => {
   const handleReportImgAdd = (e) => {
     const files = Array.from(e.target.files || []);
     e.target.value = "";
-    files.slice(0, 3 - reportImgs.length).forEach((file) => {
+    files.slice(0, 3 - reportImgs.length).forEach(async (inputFile) => {
+      let file;
+      try { file = await toDecodableImage(inputFile); } catch { return; } // 앨범 HEIC 사진 → JPEG
       const reader = new FileReader();
       reader.onload = () => {
         const img = new Image();

@@ -23,6 +23,7 @@ import { IoCloseCircle, IoShieldCheckmarkOutline, IoChevronForward } from "react
 import { CATEGORY_ICONS } from "../../utility/CategoryIcons";
 import { KR_AREAS } from "../../utility/constants";
 import usePcWide from "../../hooks/usePcWide";
+import { toDecodableImage } from "../../utility/imageUtils";
 import { pcOnly, PC } from "../../pc/pcKit";
 import { REFERRAL_RECEIVE_OPTIONS, REFERRAL_RECEIVE_ENABLED, referralReceiveLabel } from "../../config/referralReceive";
 import { RECRUIT_MAX_NEED, buildRecruitSlots, createRecruitOrders } from "../../service/RecruitService";
@@ -43,7 +44,8 @@ const onlyDigits = (s) => String(s ?? "").replace(/[^0-9]/g, "");
 const withComma = (s) => { const d = onlyDigits(s); return d ? Number(d).toLocaleString() : ""; };
 
 // 읽을 수 없는 파일(HEIC 미지원 브라우저 · 깨진 파일)이나 캔버스 변환 실패는 reject — "압축 중"에 멈추지 않게
-function resizeAndCompress(file) {
+async function resizeAndCompress(inputFile) {
+  const file = await toDecodableImage(inputFile); // 앨범 HEIC 사진 → JPEG (12/14 대표 제보)
   return new Promise((resolve, reject) => {
     const img = new Image();
     const src = URL.createObjectURL(file);

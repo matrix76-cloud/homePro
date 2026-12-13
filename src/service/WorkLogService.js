@@ -30,6 +30,7 @@ import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, storage } from "../api/config";
 import { COLLECTIONS, STORAGE_PATH_PREFIX } from "../config/homeproConfig";
 import { notifyOrderEvent } from "./OrderNotifyService";
+import { toDecodableImage } from "../utility/imageUtils";
 
 export const WORKLOG_TYPES = {
   CHECKIN: "checkin",     // 현장 도착 (Before)
@@ -98,7 +99,8 @@ export const GEO_ERROR_TEXT = {
  * 증빙용 압축 — 오더 사진(400px/0.3)보다 훨씬 크게 남긴다.
  * 얼룩·누수 부위처럼 판독이 필요한 사진이라 과하게 줄이면 증빙 가치가 없다.
  */
-export function compressEvidencePhoto(file, maxWidth = 1600, quality = 0.85) {
+export async function compressEvidencePhoto(inputFile, maxWidth = 1600, quality = 0.85) {
+  const file = await toDecodableImage(inputFile); // 앨범 HEIC 사진 → JPEG
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
