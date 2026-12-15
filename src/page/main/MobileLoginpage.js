@@ -11,6 +11,7 @@ import { isInRnWebView, readPendingSignin } from "../../bridge/webviewBridge";
 import { auth } from "../../api/config";
 import usePcWide from "../../hooks/usePcWide";
 import { THEME, APP_NAME } from "../../config/homeproConfig";
+import { appKakaoLoginReady } from "../../config/featureFlags";
 
 const DEV_BYPASS_IDS = ["test1", "test3"];
 
@@ -519,11 +520,14 @@ const MobileLoginpage = () => {
           </svg>
         </SocialCircle>
 
+        {/* 앱 안에서는 새 카카오 키가 든 앱 업데이트 전까지 감춘다 (12/15 · featureFlags.appKakaoLoginReady) */}
+        {appKakaoLoginReady() && (
         <SocialCircle $bg="#FEE500" $borderColor="#FEE500" onClick={() => handleSocialLogin("kakao")}>
           <svg viewBox="0 0 24 24" width="44" height="44">
             <path d="M12 3C6.48 3 2 6.44 2 10.65c0 2.72 1.8 5.1 4.5 6.45-.15.54-.97 3.46-.99 3.63 0 0-.02.16.08.22.1.06.22.01.22.01.29-.04 3.37-2.21 3.9-2.58.73.11 1.49.17 2.29.17 5.52 0 10-3.44 10-7.9S17.52 3 12 3z" fill="#3C1E1E"/>
           </svg>
         </SocialCircle>
+        )}
 
         <SocialCircle $bg="#000" $borderColor="#000" onClick={() => handleSocialLogin("apple")}>
           <svg viewBox="0 0 24 24" width="44" height="44" fill="#fff">

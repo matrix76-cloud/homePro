@@ -27,3 +27,19 @@ export const PAYLINK_SEND_ENABLED = false;
 
 /** 이 회원에게 보험을 감춰야 하나 */
 export const insuranceHidden = (userData) => !INSURANCE_ENABLED || userData?.pgReview === true;
+
+/**
+ * 앱(RN 껍데기) 안 카카오 로그인 버튼 (대표 · 형 12/15)
+ *   스토어 앱이 쓰던 카카오 앱(1578968)에 들어갈 계정이 없어 키 해시를 못 넣는다 → 대표 명의 homepro3364@kakao.com 에
+ *   카카오 앱을 새로 만들고 새 네이티브 키로 앱 업데이트를 낸다. 그 업데이트가 깔리기 전까지 앱에서는 카카오 버튼을 감춘다.
+ *   새 앱 껍데기는 User-Agent 끝에 'HomeProKakao/2' 를 붙인다 — 이 표시가 있는 앱에서만 카카오 버튼이 다시 보인다.
+ *   웹(브라우저)은 그대로 보인다.
+ */
+export const appKakaoLoginReady = () => {
+    try {
+        if (typeof window === "undefined" || !window?.ReactNativeWebView?.postMessage) return true; // 웹은 늘 보임
+        return /HomeProKakao\/2/.test(navigator.userAgent || "");
+    } catch {
+        return true;
+    }
+};
