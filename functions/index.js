@@ -279,7 +279,7 @@ exports.reverseGeocode = onRequest({ region: "asia-northeast3", cors: true }, as
     const KAKAO_KEY = kakaoRestKey();
     try {
         const response = await fetch(
-            `https://dapi.kakao.com/v2/local/geo/coord2regioninfo.json?x=${x}&y=${y}`,
+            `https://dapi.kakao.com/v2/local/geo/coord2regioncode.json?x=${x}&y=${y}`,
             { headers: { Authorization: `KakaoAK ${KAKAO_KEY}` } }
         );
         const data = await response.json();

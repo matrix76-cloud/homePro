@@ -1,26 +1,26 @@
 /* eslint-disable */
 import { KR_AREAS } from "./constants";
+import { functionUrl } from "../api/config";
 
 /**
- * 좌표 → 시/도, 구/군 변환 (카카오 역지오코딩 API)
- * 카카오 REST API 키 필요
+ * 좌표 → 시/도, 구/군 변환 (우리 서버 reverseGeocode → 카카오 주소)
+ * 12/15: 전에 쓰던 OpenStreetMap 은 서울 · 광역시 · 세종에서 시/도를 비워 줘서 지역이 빈 값으로 저장됐다.
  */
 export async function reverseGeocode(latitude, longitude) {
     try {
-        const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&accept-language=ko`,
-            { headers: { "User-Agent": "HomePro/1.0" } }
-        );
+        const res = await fetch(`${functionUrl("reverseGeocode")}?x=${longitude}&y=${latitude}`);
         if (!res.ok) return null;
 
         const data = await res.json();
-        const addr = data.address || {};
+        const docs = data?.documents || [];
+        const d = docs.find((v) => v.region_type === "B") || docs[0]; // B = 법정동
+        if (!d?.region_1depth_name) return null;
 
         return {
-            sido: addr.province || addr.state || "",
-            gu: addr.city_district || addr.county || "",
-            dong: addr.quarter || addr.suburb || addr.town || addr.village || "",
-            city: addr.city || "",
+            sido: d.region_1depth_name,
+            gu: d.region_2depth_name || "", // "서초구" · "수원시 팔달구" — KR_AREAS 표기와 같다
+            dong: d.region_3depth_name || "",
+            city: "",
         };
     } catch (e) {
         console.error("역지오코딩 실패:", e);
@@ -55,7 +55,7 @@ const SIDO_MAP = {
 };
 
 export function mapToKrArea(geocodeResult) {
-    if (!geocodeResult) return null;
+    if (!geocodeResult?.sido) return null; // 시/도를 모르면 빈 지역을 저장하지 않는다
 
     const sidoKey = SIDO_MAP[geocodeResult.sido] || geocodeResult.sido.replace(/특별시|광역시|특별자치시|특별자치도|도$/, "");
     const area = KR_AREAS.find((a) => a.sido === sidoKey);
@@ -63,7 +63,8 @@ export function mapToKrArea(geocodeResult) {
 
     // gu 매칭 (부분 매칭 지원: "수원시 장안구" ← "장안구")
     const rawGu = geocodeResult.gu || geocodeResult.city || "";
-    const matched = area.guList.find((g) => g === rawGu || g.includes(rawGu) || rawGu.includes(g));
+    // 똑같은 이름 먼저 — 안 그러면 "서구"가 "강서구"에 걸린다
+    const matched = area.guList.find((g) => g === rawGu) || area.guList.find((g) => g.includes(rawGu) || rawGu.includes(g));
 
     return {
         sido: sidoKey,
