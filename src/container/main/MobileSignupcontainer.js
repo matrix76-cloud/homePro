@@ -30,7 +30,8 @@ export default function MobileSignupcontainer() {
             setCheckingAuth(false);
             if (user && !routedRef.current) {
                 routedRef.current = true;
-                nav("/MobileSetNickname", { replace: true });
+                // 스플래시가 갈래를 정한다 — 번호 인증 먼저, 처음인 사람만 유형 · 업체명 (대표 제보 12/14)
+                nav("/MobileSplash", { replace: true });
             }
         });
 

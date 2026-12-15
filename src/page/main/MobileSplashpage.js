@@ -103,22 +103,17 @@ const MobileSplashpage = () => {
 
         // 탈퇴했던 계정은 AuthContext 가 되살린다(대표 10/26) — 여기서는 보통 계정과 똑같이 분기한다.
 
-        if (!profile) {
-          // 프로필 없음 (신규) → 닉네임/역할 설정
-          navigate("/MobileSetNickname", { replace: true });
+        // 전화번호 인증을 먼저 받는다 (대표 제보 12/14 — 다른 방법으로 다시 로그인하면 업체명부터 또 묻고
+        //  문자 인증 뒤에야 기존 계정과 합쳐졌다). 번호가 계정 통합의 기준키라, 번호로 기존 계정이 잡히면
+        //  업체명 · 유형을 다시 묻지 않고 바로 들어간다. 진짜 처음인 사람만 그다음 SetNickname 으로.
+        if (!profile || !profile.phoneE164) {
+          navigate("/MobileLinkPhone", { replace: true });
           return;
         }
 
         // 닉네임/역할 미설정 → SetNickname
         if (!profile.name || !profile.role) {
           navigate("/MobileSetNickname", { replace: true });
-          return;
-        }
-
-        // 전화번호 미등록 → 전화번호 인증 단계 (형 지시 7/28 복원)
-        //  번호가 계정 통합의 기준키라 여기를 건너뛰면 같은 사람이 여러 계정으로 갈라진다.
-        if (!profile.phoneE164) {
-          navigate("/MobileLinkPhone", { replace: true });
           return;
         }
 

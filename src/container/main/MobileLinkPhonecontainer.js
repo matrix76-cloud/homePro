@@ -217,14 +217,15 @@ export default function MobileLinkPhonecontainer() {
 
             // 탈퇴했던 계정으로 통합되면 서버가 탈퇴 표시를 거두고 rejoined 를 돌려준다 (대표 10/26)
             await refreshUser();
+            // 번호 인증이 먼저다 (대표 제보 12/14): 기존 계정과 합쳐지면 업체명을 다시 묻지 않고 바로 들어가고,
+            //  처음인 사람만 유형 · 업체명(대화명) 화면으로 간다. 그 화면에 추천인 칸이 있고 끝나면 가입 완료 안내로.
             if (result?.merged) {
-                window.alert(result?.rejoined
-                    ? "탈퇴했던 계정을 다시 연결했습니다. 이전 정보 그대로 이용하실 수 있습니다."
-                    : "같은 번호로 가입된 계정이 있어 하나로 연결했습니다.");
-                try { sessionStorage.setItem("homepro.justSignedUp", "1"); } catch (e) { }
-                nav("/welcome", { replace: true });
+                if (result?.rejoined) {
+                    window.alert("탈퇴했던 계정을 다시 연결했습니다. 이전 정보 그대로 이용하실 수 있습니다.");
+                }
+                nav("/MobileSplash", { replace: true });
             } else {
-                nav("/ReferralInput", { replace: true });
+                nav("/MobileSetNickname", { replace: true });
             }
         } catch (e) {
             console.error("[LinkPhone] 전화번호 연결 실패:", e?.code, e?.message, e);
