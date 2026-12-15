@@ -289,7 +289,9 @@ exports.linkPhoneToAccount = onCall({ region: REGION }, async (request) => {
 
                 // 내 문서는 "내용이 없을 때만" 삭제 (이력이 있으면 남겨둔다)
                 const me = meSnap.exists ? meSnap.data() : null;
-                const isEmpty = !me || (!me.name && !me.role && !me.nickname);
+                // 카카오는 첫 로그인 때 서버가 카카오 닉네임을 미리 적어 둔다(kakaoAuth) — 닉네임만 있는 문서도
+                //  가입을 마치지 않은 빈 문서로 본다 (12/15, 번호 인증을 먼저 받게 바꾸면서)
+                const isEmpty = !me || (!me.name && !me.role);
                 if (meSnap.exists && isEmpty) {
                     tx.delete(meRef);
                 } else if (meSnap.exists) {

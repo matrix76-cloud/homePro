@@ -24,6 +24,9 @@ function requireEnv(name, hint) {
 const kakaoRestKey = () =>
     requireEnv("KAKAO_REST_KEY", "카카오 개발자 콘솔 > 내 애플리케이션 > 앱 키 > REST API 키");
 
+/** 카카오 로그인 클라이언트 시크릿 — 새 카카오 앱(1694921, 12/15)은 켜 둔 상태라 토큰 교환 때 같이 보내야 한다. 없으면 안 보낸다. */
+const kakaoClientSecret = () => process.env.KAKAO_CLIENT_SECRET || "";
+
 /** 솔라피(문자) — 인증번호 발송. 게이트웨이 서버 없이 Functions 에서 직접 호출한다(2026-09-15, 옛 게이트웨이 VM 폐기). */
 const solapi = () => ({
     apiKey: requireEnv("SOLAPI_API_KEY", "솔라피 콘솔 > API Key 관리"),
@@ -33,4 +36,4 @@ const solapi = () => ({
 
 const REGION = process.env.FUNCTIONS_REGION || "asia-northeast3";
 
-module.exports = { requireEnv, kakaoRestKey, solapi, REGION };
+module.exports = { requireEnv, kakaoRestKey, kakaoClientSecret, solapi, REGION };

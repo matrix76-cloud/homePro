@@ -2,7 +2,7 @@ const { onRequest } = require("firebase-functions/v2/https");
 const { onCall } = require("firebase-functions/v2/https");
 const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const admin = require("firebase-admin");
-const { kakaoRestKey } = require("./config");
+const { kakaoRestKey, kakaoClientSecret } = require("./config");
 
 admin.initializeApp();
 
@@ -28,6 +28,7 @@ exports.kakaoAuth = onCall({ region: "asia-northeast3" }, async (request) => {
                 client_id: KAKAO_REST_KEY,
                 redirect_uri: redirectUri || "",
                 code,
+                ...(kakaoClientSecret() ? { client_secret: kakaoClientSecret() } : {}),
             }).toString(),
         });
 
